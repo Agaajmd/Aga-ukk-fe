@@ -13,6 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { useToast } from "@/components/ui/enhanced-toast"
 import { useAuth } from "@/lib/context/auth-context"
 import { KosApi, AuthApi, BookingApi } from "@/lib/api"
+import { getToken } from "@/lib/auth/token"
 import { Edit2, Loader2, CheckCircle, Mail, Phone, MapPin, User } from "lucide-react"
 import type { BookingItem } from "@/lib/api/types"
 
@@ -32,7 +33,7 @@ const item = {
 }
 
 export default function ProfilePage() {
-  const { user, updateUser } = useAuth()
+  const { user: contextUser, updateUser } = useAuth()
   const toast = useToast()
   const { scrollYProgress } = useScroll()
   const scaleX = useSpring(scrollYProgress, {
@@ -41,18 +42,23 @@ export default function ProfilePage() {
     restDelta: 0.001
   })
   
+  // State lokal untuk data profile yang di-fetch dari API
+  const [profileData, setProfileData] = useState<any>(null)
   const [isEditing, setIsEditing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isLoadingProfile, setIsLoadingProfile] = useState(true)
   const [formData, setFormData] = useState({
-    name: user?.name || "",
-    email: user?.email || "",
-    phone: user?.phone || "",
+    name: "",
+    email: "",
+    phone: "",
     password: "",
   })
   const [applications, setApplications] = useState<BookingItem[]>([])
   const [savedDetails, setSavedDetails] = useState<Record<number, { name: string; address: string; price: number }>>({})
 
+  // Gunakan profileData jika ada, fallback ke contextUser
+  const user = profileData || contextUser
+  
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newData = {
       ...formData,
@@ -341,62 +347,84 @@ export default function ProfilePage() {
     }
   }
 
-  // Sync formData dengan user context - always keep updated
+  // FETCH PROFILE DATA LANGSUNG DARI API - SIMPLE APPROACH
   useEffect(() => {
-    if (user) {
-      console.log('[Profile] ===== SYNCING FORM DATA =====')
-      console.log('[Profile] Current user object:', user)
-      console.log('[Profile] user.name:', user.name)
-      console.log('[Profile] user.email:', user.email)
-      console.log('[Profile] user.phone:', user.phone)
+    const fetchProfile = async () => {
+      console.log('[Profile] ========== FETCHING PROFILE ==========')
       
-      const newFormData = {
-        name: user.name || "",
-        email: user.email || "",
-        phone: user.phone || "",
-        password: "",
+      const token = getToken()
+      if (!token) {
+        console.log('[Profile] ❌ No token, redirect to login')
+        setIsLoadingProfile(false)
+        return
       }
-      console.log('[Profile] Setting formData to:', newFormData)
-      setFormData(newFormData)
-      console.log('[Profile] ===== SYNC COMPLETE =====')
-    } else {
-      console.log('[Profile] No user, skipping sync')
-    }
-  }, [user])
-
-  // Load profile from backend
-  useEffect(() => {
-    const loadProfile = async () => {
-      if (!user?.id) return
+      
       setIsLoadingProfile(true)
+      
       try {
-        console.log('[Profile] Loading profile from backend')
-        // Try to refresh from backend if needed
-        try {
-          const { user: profileUser } = await AuthApi.getProfile()
-          if (profileUser) {
-            console.log('[Profile] Profile refreshed from backend:', profileUser)
-            // Update form data with fresh data
-            setFormData({
-              name: profileUser.name || "",
-              email: profileUser.email || "",
-              phone: profileUser.phone || "",
-              password: "",
-            })
+        console.log('[Profile] 🔄 Calling GET /auth/me...')
+        const response = await AuthApi.getProfile()
+        
+        console.log('[Profile] 📦 RAW RESPONSE:', response)
+        console.log('[Profile] 📦 response.user:', response.user)
+        console.log('[Profile] 📦 FULL OBJECT KEYS:', response.user ? Object.keys(response.user) : 'null')
+        
+        const userData = response.user
+        
+        console.log('[Profile] ✅ API RESPONSE:', userData)
+        console.log('[Profile] 👤 NAME:', userData?.name)
+        console.log('[Profile] � FULLNAME:', (userData as any)?.fullName)
+        console.log('[Profile] 👤 USERNAME:', (userData as any)?.username)
+        console.log('[Profile] �📧 EMAIL:', userData?.email)
+        console.log('[Profile] 📱 PHONE:', userData?.phone)
+        console.log('[Profile] 🔑 ROLE:', userData?.role)
+        console.log('[Profile] 🆔 ID:', userData?.id)
+        
+        // Try different field names
+        const name = userData?.name || (userData as any)?.fullName || (userData as any)?.username || userData?.email?.split('@')[0] || ""
+        
+        console.log('[Profile] 🎯 FINAL NAME USED:', name)
+        
+        if (userData) {
+          // Set profile data ke state lokal dengan name yang sudah di-resolve
+          const finalUserData = {
+            ...userData,
+            name: name
           }
-        } catch (error) {
-          console.warn('[Profile] Could not refresh from backend, using cached data:', error)
-          // Not critical - we already have user data from context
+          
+          setProfileData(finalUserData)
+          
+          // Set form data
+          setFormData({
+            name: name,
+            email: userData.email || "",
+            phone: userData.phone || "",
+            password: "",
+          })
+          
+          // Update context juga
+          updateUser({
+            id: userData.id,
+            name: name,
+            email: userData.email,
+            phone: userData.phone,
+            role: userData.role,
+          })
+          
+          console.log('[Profile] ✅ Profile data set to state with name:', name)
         }
-      } catch (error) {
-        console.error('[Profile] Error loading profile:', error)
+      } catch (error: any) {
+        console.error('[Profile] ❌ ERROR:', error)
+        console.error('[Profile] ❌ Message:', error?.message)
+        console.error('[Profile] ❌ Stack:', error?.stack)
       } finally {
         setIsLoadingProfile(false)
+        console.log('[Profile] ========== FETCH COMPLETE ==========')
       }
     }
-    loadProfile()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id])
+    
+    fetchProfile()
+  }, [])
 
   useEffect(() => {
     const load = async () => {
@@ -409,19 +437,19 @@ export default function ProfilePage() {
         console.error('[Profile] Error loading bookings:', error)
       }
     }
-    if (user?.id) load()
-  }, [user?.id])
+    if (profileData?.id || contextUser?.id) load()
+  }, [profileData?.id, contextUser?.id])
 
   // Load minimal kos info for saved kos ids
   useEffect(() => {
     const run = async () => {
-      const ids = user?.savedKos || []
+      const ids = (profileData?.savedKos || contextUser?.savedKos || [])
       if (ids.length === 0) { setSavedDetails({}); return }
       
       const results: Record<number, { name: string; address: string; price: number }> = {}
       
       // Load kos details with timeout protection
-      const loadPromises = ids.map(async (id) => {
+      const loadPromises = ids.map(async (id: number) => {
         try {
           const timeoutPromise = new Promise((_, reject) => 
             setTimeout(() => reject(new Error('Timeout')), 5000)
@@ -444,7 +472,7 @@ export default function ProfilePage() {
     }
     run()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.savedKos])
+  }, [profileData?.savedKos, contextUser?.savedKos])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -571,70 +599,91 @@ export default function ProfilePage() {
       />
       
       <motion.div initial="hidden" animate="show" variants={container} className="space-y-8 py-8">
-        {/* Profile Header */}
-        <motion.div variants={item}>
-          <Card className="border-border/50">
-            <CardContent className="pt-6">
-              <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
-                <motion.div 
-                  className="flex-1"
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.2 }}
-                >
-                  <div className="flex items-start gap-4">
-                    <Avatar className="w-24 h-24 ring-2 ring-primary/20 ring-offset-2">
-                      <AvatarImage src={user?.avatar} alt={user?.name} />
-                      <AvatarFallback className="text-2xl font-bold bg-primary/10 text-primary">
-                        {user?.name ? user.name.charAt(0).toUpperCase() : <User className="w-10 h-10" />}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1">
-                      <h1 className="text-2xl font-bold">{user?.name}</h1>
-                      <p className="text-muted-foreground text-sm">{user?.email}</p>
-                      <div className="flex gap-2 mt-4 text-sm flex-wrap">
-                        <span className="px-3 py-1 bg-primary/10 text-primary rounded-full font-medium">
-                          {user?.role === 'OWNER' ? '🏠 Pemilik Kos' : '👤 Pencari Kos'}
-                        </span>
-                        <span className="px-3 py-1 bg-muted text-muted-foreground rounded-full text-xs">
-                          Role: {user?.role || 'SOCIETY'}
-                        </span>
-                      </div>
+      {/* Profile Header */}
+      <motion.div variants={item}>
+        <Card className="border-border/50 overflow-hidden">
+          {/* Profile Banner */}
+          <div className="h-32 bg-gradient-to-r from-primary/20 via-primary/10 to-primary/5 relative">
+            <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZGVmcz48cGF0dGVybiBpZD0iZ3JpZCIgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiBwYXR0ZXJuVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48cGF0aCBkPSJNIDQwIDAgTCAwIDAgMCA0MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMSkiIHN0cm9rZS13aWR0aD0iMSIvPjwvcGF0dGVybj48L2RlZnM+PHJlY3Qgd2lkdGg9IjEwMCUiIGhlaWdodD0iMTAwJSIgZmlsbD0idXJsKCNncmlkKSIvPjwvc3ZnPg==')] opacity-50" />
+          </div>
+          
+          <CardContent className="pt-6 pb-8 -mt-16 relative">
+            <div className="flex flex-col md:flex-row items-start md:items-end gap-6">
+              <motion.div 
+                className="flex items-start gap-6 flex-1"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+              >
+                <Avatar className="w-32 h-32 ring-4 ring-background shadow-xl">
+                  <AvatarImage src={user?.avatar} alt={user?.name} />
+                  <AvatarFallback className="text-4xl font-bold bg-primary/20 text-primary">
+                    {user?.name ? user.name.charAt(0).toUpperCase() : <User className="w-12 h-12" />}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex-1 space-y-3 pt-16">
+                  {/* Nama Lengkap - Prominent Display */}
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <User className="w-5 h-5 text-primary" />
+                      <span className="text-sm font-medium text-muted-foreground">Nama Lengkap</span>
                     </div>
+                    <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+                      {(() => {
+                        console.log('[Profile RENDER] 🎨 Rendering name, user object:', user)
+                        console.log('[Profile RENDER] 🎨 user?.name value:', user?.name)
+                        console.log('[Profile RENDER] 🎨 Showing:', user?.name || "Nama Belum Diatur")
+                        return user?.name || "Nama Belum Diatur"
+                      })()}
+                    </h1>
                   </div>
-                </motion.div>
-                <Button 
-                  variant="outline" 
-                  className="gap-2 bg-transparent" 
-                  onClick={() => {
-                    if (!isEditing) {
-                      // Pre-fill form dengan data user saat mulai edit
-                      console.log('[Profile] Edit button clicked, current user:', user)
-                      console.log('[Profile] Setting formData to:', {
-                        name: user?.name || "",
-                        email: user?.email || "",
-                        phone: user?.phone || "",
-                      })
-                      setFormData({
-                        name: user?.name || "",
-                        email: user?.email || "",
-                        phone: user?.phone || "",
-                        password: "",
-                      })
-                    }
-                    setIsEditing(!isEditing)
-                  }}
-                  disabled={isLoadingProfile}
-                >
-                  <Edit2 size={16} />
-                  {isEditing ? "Batal" : "Edit Profile"}
-                </Button>
-              </div>
-          </CardContent>
-        </Card>
-      </motion.div>
-
-      {/* Edit Profile Form */}
+                  
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <Mail className="w-4 h-4" />
+                    <span className="text-sm">{user?.email}</span>
+                  </div>
+                  
+                  <div className="flex gap-2 flex-wrap">
+                    <Badge className="bg-primary/10 text-primary border-primary/20 hover:bg-primary/20">
+                      {user?.role === 'OWNER' ? '🏠 Pemilik Kos' : '👤 Pencari Kos'}
+                    </Badge>
+                    <Badge variant="outline" className="text-xs">
+                      Role: {user?.role || 'SOCIETY'}
+                    </Badge>
+                  </div>
+                </div>
+              </motion.div>
+              
+              <Button 
+                variant="outline" 
+                className="gap-2 bg-background/80 backdrop-blur-sm shadow-sm hover:shadow-md transition-all" 
+                onClick={() => {
+                  if (!isEditing) {
+                    // Pre-fill form dengan data user saat mulai edit
+                    console.log('[Profile] Edit button clicked, current user:', user)
+                    console.log('[Profile] Setting formData to:', {
+                      name: user?.name || "",
+                      email: user?.email || "",
+                      phone: user?.phone || "",
+                    })
+                    setFormData({
+                      name: user?.name || "",
+                      email: user?.email || "",
+                      phone: user?.phone || "",
+                      password: "",
+                    })
+                  }
+                  setIsEditing(!isEditing)
+                }}
+                disabled={isLoadingProfile}
+              >
+                <Edit2 size={16} />
+                {isEditing ? "Batal" : "Edit Profile"}
+              </Button>
+            </div>
+        </CardContent>
+      </Card>
+    </motion.div>      {/* Edit Profile Form */}
       <AnimatePresence mode="wait">
         {isEditing && (
           <motion.div 
@@ -858,7 +907,7 @@ export default function ProfilePage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {(user?.savedKos || []).filter((savedId) => savedDetails[savedId]).map((savedId) => {
+              {(user?.savedKos || []).filter((savedId: number) => savedDetails[savedId]).map((savedId: number) => {
                 const detail = savedDetails[savedId]
                 return (
                   <div key={savedId} className="flex items-center justify-between p-4 border border-border rounded-lg">
@@ -986,25 +1035,45 @@ export default function ProfilePage() {
         </Card>
       </motion.div>
 
-      {/* Contact Information */}
+      {/* Personal Information */}
       <motion.div variants={item}>
         <Card className="border-border/50">
           <CardHeader>
-            <CardTitle>Informasi Kontak</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <User className="w-5 h-5 text-primary" />
+              Informasi Personal
+            </CardTitle>
+            <CardDescription>Detail informasi pribadi Anda</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center gap-4 p-4 rounded-lg bg-muted/50">
+            {/* Nama Lengkap Card */}
+            <motion.div 
+              className="flex items-center gap-4 p-5 rounded-xl bg-gradient-to-r from-primary/5 to-primary/10 border border-primary/20"
+              whileHover={{ scale: 1.02 }}
+              transition={{ type: "spring", stiffness: 300 }}
+            >
+              <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0">
+                <User className="w-6 h-6 text-primary" />
+              </div>
+              <div className="flex-1">
+                <p className="text-xs font-semibold text-primary uppercase tracking-wider">Nama Lengkap</p>
+                <p className="text-lg font-bold mt-1">{user?.name || "Belum diatur"}</p>
+              </div>
+            </motion.div>
+            
+            <div className="flex items-center gap-4 p-4 rounded-lg bg-muted/50 hover:bg-muted/70 transition-colors">
               <Mail className="w-5 h-5 text-primary flex-shrink-0" />
-              <div>
+              <div className="flex-1">
                 <p className="text-sm text-muted-foreground">Email</p>
                 <p className="font-medium">{user?.email}</p>
               </div>
             </div>
-            <div className="flex items-center gap-4 p-4 rounded-lg bg-muted/50">
+            
+            <div className="flex items-center gap-4 p-4 rounded-lg bg-muted/50 hover:bg-muted/70 transition-colors">
               <Phone className="w-5 h-5 text-primary flex-shrink-0" />
-              <div>
+              <div className="flex-1">
                 <p className="text-sm text-muted-foreground">Telepon</p>
-                <p className="font-medium">{user?.phone || "+62 812-345-6789"}</p>
+                <p className="font-medium">{user?.phone || "Belum diatur"}</p>
               </div>
             </div>
 

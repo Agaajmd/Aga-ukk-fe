@@ -54,47 +54,103 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // bootstrap from token
   useEffect(() => {
     (async () => {
+      console.log('[AuthContext] ========== BOOTSTRAP START ==========')
       const t = getToken()
-      if (!t) { setLoading(false); return }
+      console.log('[AuthContext] 🔑 Token exists:', !!t)
+      
+      if (!t) { 
+        console.log('[AuthContext] ❌ No token, skipping bootstrap')
+        setLoading(false)
+        return 
+      }
+      
       try {
+        console.log('[AuthContext] 🔄 Calling AuthApi.me() to get user...')
         const { user: apiUser } = await AuthApi.me()
+        console.log('[AuthContext] ✅ API Response:', apiUser)
+        console.log('[AuthContext] 👤 name:', apiUser?.name)
+        console.log('[AuthContext] 📧 email:', apiUser?.email)
+        console.log('[AuthContext] 🔑 role:', apiUser?.role)
+        console.log('[AuthContext] 🆔 id:', apiUser?.id)
+        
         const mapped = mapApiUser(apiUser)
+        console.log('[AuthContext] 📦 Mapped user:', mapped)
+        
         const saved = loadSaved(mapped.id)
-        setUser({ ...mapped, savedKos: saved })
-      } catch {
+        const finalUser = { ...mapped, savedKos: saved }
+        
+        console.log('[AuthContext] 💾 Setting user to state:', finalUser)
+        setUser(finalUser)
+        console.log('[AuthContext] ✅ Bootstrap complete, user set!')
+      } catch (error: any) {
+        console.error('[AuthContext] ❌ Bootstrap error:', error)
+        console.error('[AuthContext] ❌ Error message:', error?.message)
         clearToken()
       } finally {
         setLoading(false)
+        console.log('[AuthContext] ========== BOOTSTRAP END ==========')
       }
     })()
   }, [])
 
   const login = useCallback(async (email: string, password: string) => {
+    console.log('[AuthContext] ========== LOGIN START ==========')
+    console.log('[AuthContext] 📧 Email:', email)
+    
     let res: any
     try {
+      console.log('[AuthContext] 🔄 Calling AuthApi.login...')
       res = await AuthApi.login(email, password)
+      console.log('[AuthContext] ✅ Login API response:', res)
     } catch (err: any) {
+      console.error('[AuthContext] ❌ Login API error:', err)
       const message = err?.data?.message || err?.message || 'Login gagal'
       throw Object.assign(new Error(message), { status: err?.status, data: err?.data })
     }
+    
     const token = res?.token
+    console.log('[AuthContext] 🔑 Token received:', !!token)
+    
     if (!token) {
       throw Object.assign(new Error('Login gagal: token tidak ditemukan dari server'), { status: 500, data: res })
     }
+    
     setToken(token, true)
+    console.log('[AuthContext] 💾 Token saved to localStorage')
+    
     let apiUser = res?.user
+    console.log('[AuthContext] 👤 User from login response:', apiUser)
+    
     if (!apiUser) {
       // Fallback to /auth/me if login response doesn't include user
+      console.log('[AuthContext] ⚠️ No user in login response, calling /auth/me...')
       try {
         const me = await AuthApi.me()
         apiUser = me.user
+        console.log('[AuthContext] ✅ User from /auth/me:', apiUser)
       } catch (err: any) {
+        console.error('[AuthContext] ❌ Failed to get user from /auth/me:', err)
         throw Object.assign(new Error('Login berhasil namun gagal memuat profil'), { status: err?.status, data: err?.data })
       }
     }
+    
+    console.log('[AuthContext] 📦 Mapping API user...')
+    console.log('[AuthContext] 👤 apiUser.name:', apiUser?.name)
+    console.log('[AuthContext] 📧 apiUser.email:', apiUser?.email)
+    console.log('[AuthContext] 🔑 apiUser.role:', apiUser?.role)
+    console.log('[AuthContext] 🆔 apiUser.id:', apiUser?.id)
+    
     const mapped = mapApiUser(apiUser)
+    console.log('[AuthContext] ✅ Mapped user:', mapped)
+    
     const saved = loadSaved(mapped.id)
-    setUser({ ...mapped, savedKos: saved })
+    const finalUser = { ...mapped, savedKos: saved }
+    
+    console.log('[AuthContext] 💾 Setting user to state:', finalUser)
+    setUser(finalUser)
+    console.log('[AuthContext] ✅ Login complete!')
+    console.log('[AuthContext] ========== LOGIN END ==========')
+    
     return mapped
   }, [])
 
