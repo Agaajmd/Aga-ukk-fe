@@ -205,8 +205,8 @@ export default function HomePage() {
           </div>
         </motion.div>
 
-        {/* Quick Stats */}
-        <motion.div variants={item} className="grid grid-cols-3 gap-4 mt-10">
+        {/* Quick Stats - Responsive for Mobile */}
+        <motion.div variants={item} className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-10">
           <motion.div whileHover={{ scale: 1.05, y: -5 }} transition={{ type: "spring", stiffness: 300 }}>
             <Card className="border-border/50 hover:border-primary/50 hover:shadow-lg transition-all duration-300">
               <CardContent className="pt-6 text-center">
@@ -286,7 +286,8 @@ export default function HomePage() {
             Tidak ada data kos yang dapat ditampilkan.
           </div>
         )}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" data-testid="home-kos-grid">
+        {/* Grid: 2 columns on mobile, 2 on tablet, 3 on desktop */}
+        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 md:gap-6" data-testid="home-kos-grid">
           {(listings || []).slice(0, 6).map((raw, idx) => {
             const k: any = raw || {}
             const id = k.id ?? idx
@@ -334,37 +335,37 @@ export default function HomePage() {
                       }}
                     />
                   </div>
-                  <CardContent className="pt-5 space-y-3 flex-1 flex flex-col">
+                  <CardContent className="p-3 sm:p-4 md:pt-5 space-y-2 md:space-y-3 flex-1 flex flex-col">
                     <div className="flex-1">
-                      <h3 className="font-semibold text-lg line-clamp-2 group-hover:text-primary transition-colors min-h-[3.5rem]">
+                      <h3 className="font-semibold text-sm sm:text-base md:text-lg line-clamp-2 group-hover:text-primary transition-colors min-h-[2.5rem] sm:min-h-[3rem] md:min-h-[3.5rem]">
                         {name}
                       </h3>
-                      <p className="text-xs text-muted-foreground flex items-center gap-1 mt-2 line-clamp-1">
-                        <MapPin size={12} className="flex-shrink-0" />
+                      <p className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1 mt-1 sm:mt-2 line-clamp-1">
+                        <MapPin size={10} className="flex-shrink-0 sm:w-3 sm:h-3" />
                         <span className="truncate">{address}</span>
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1 min-h-[1.5rem]">
-                      {facilities.map((f: any, i: number) => (
-                        <span key={`${id}-${f?.id ?? i}`} className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                      {facilities.slice(0, 2).map((f: any, i: number) => (
+                        <span key={`${id}-${f?.id ?? i}`} className="text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
                           {f?.facility || String(f)}
                         </span>
                       ))}
                       {facilities.length === 0 && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground opacity-50">
+                        <span className="text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded-full bg-muted text-muted-foreground opacity-50">
                           Tidak ada fasilitas
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center justify-between pt-3 border-t border-border mt-auto">
+                    <div className="flex items-center justify-between pt-2 md:pt-3 border-t border-border mt-auto">
                       <div className="text-xs">
-                        <span className="block text-muted-foreground">Mulai dari</span>
-                        <span className="text-lg font-bold text-primary whitespace-nowrap">
+                        <span className="block text-muted-foreground text-[10px] sm:text-xs">Mulai dari</span>
+                        <span className="text-sm sm:text-base md:text-lg font-bold text-primary whitespace-nowrap">
                           Rp{price.toLocaleString('id-ID')}
                         </span>
                       </div>
-                      <Button size="sm" variant="outline" className="gap-1 flex-shrink-0">
-                        <ChevronRight size={14} />
+                      <Button size="sm" variant="outline" className="gap-1 flex-shrink-0 h-7 sm:h-8 md:h-9 px-2 sm:px-3">
+                        <ChevronRight size={12} className="sm:w-3.5 sm:h-3.5" />
                       </Button>
                     </div>
                   </CardContent>

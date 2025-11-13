@@ -259,28 +259,28 @@ export default function AdminProfilePage() {
             <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZGVmcz48cGF0dGVybiBpZD0iZ3JpZCIgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiBwYXR0ZXJuVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48cGF0aCBkPSJNIDQwIDAgTCAwIDAgMCA0MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMSkiIHN0cm9rZS13aWR0aD0iMSIvPjwvcGF0dGVybj48L2RlZnM+PHJlY3Qgd2lkdGg9IjEwMCUiIGhlaWdodD0iMTAwJSIgZmlsbD0idXJsKCNncmlkKSIvPjwvc3ZnPg==')] opacity-50" />
           </div>
           
-          <CardContent className="pt-6 pb-8 -mt-16 relative">
-            <div className="flex flex-col md:flex-row items-start md:items-end gap-6">
+          <CardContent className="pt-4 sm:pt-5 md:pt-6 pb-6 sm:pb-7 md:pb-8 -mt-12 sm:-mt-14 md:-mt-16 relative px-4 md:px-6">
+            <div className="flex flex-col items-start gap-4 sm:gap-5 md:gap-6">
               <motion.div 
-                className="flex items-start gap-6 flex-1"
+                className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-6 flex-1 w-full"
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
               >
-                <Avatar className="w-32 h-32 ring-4 ring-background shadow-xl">
+                <Avatar className="w-20 h-20 sm:w-24 sm:h-24 md:w-32 md:h-32 ring-4 ring-background shadow-xl">
                   <AvatarImage src={user?.avatar} alt={user?.name} />
-                  <AvatarFallback className="text-4xl font-bold bg-primary/20 text-primary">
-                    {user?.name ? user.name.charAt(0).toUpperCase() : <Shield className="w-12 h-12" />}
+                  <AvatarFallback className="text-2xl sm:text-3xl md:text-4xl font-bold bg-primary/20 text-primary">
+                    {user?.name ? user.name.charAt(0).toUpperCase() : <Shield className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12" />}
                   </AvatarFallback>
                 </Avatar>
-                <div className="flex-1 space-y-3 pt-16">
+                <div className="flex-1 space-y-2 sm:space-y-2.5 md:space-y-3 pt-0 sm:pt-12 md:pt-16 text-center sm:text-left w-full">
                   {/* Nama Lengkap - Prominent Display */}
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <User className="w-5 h-5 text-primary" />
-                      <span className="text-sm font-medium text-muted-foreground">Nama Lengkap</span>
+                  <div className="space-y-0.5 sm:space-y-1">
+                    <div className="flex items-center gap-1.5 sm:gap-2 justify-center sm:justify-start">
+                      <User className="w-3 h-3 sm:w-4 sm:h-4 md:w-5 md:h-5 text-primary" />
+                      <span className="text-xs sm:text-sm font-medium text-muted-foreground">Nama Lengkap</span>
                     </div>
-                    <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+                    <h1 className="text-xl sm:text-2xl md:text-3xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
                       {(() => {
                         console.log('[AdminProfile RENDER] 🎨 Rendering name, user object:', user)
                         console.log('[AdminProfile RENDER] 🎨 user?.name value:', user?.name)
@@ -290,16 +290,16 @@ export default function AdminProfilePage() {
                     </h1>
                   </div>
                   
-                  <div className="flex items-center gap-2 text-muted-foreground">
-                    <Mail className="w-4 h-4" />
-                    <span className="text-sm">{user?.email}</span>
+                  <div className="flex items-center gap-1.5 sm:gap-2 text-muted-foreground justify-center sm:justify-start">
+                    <Mail className="w-3 h-3 sm:w-4 sm:h-4" />
+                    <span className="text-xs sm:text-sm">{user?.email}</span>
                   </div>
                   
-                  <div className="flex gap-2 flex-wrap">
-                    <Badge className="bg-primary/10 text-primary border-primary/20 hover:bg-primary/20">
+                  <div className="flex gap-2 flex-wrap justify-center sm:justify-start">
+                    <Badge className="bg-primary/10 text-primary border-primary/20 hover:bg-primary/20 text-xs sm:text-sm">
                       🏠 Pemilik Kos
                     </Badge>
-                    <Badge variant="outline" className="text-xs">
+                    <Badge variant="outline" className="text-[10px] sm:text-xs">
                       Role: {user?.role || 'OWNER'}
                     </Badge>
                   </div>
@@ -308,7 +308,8 @@ export default function AdminProfilePage() {
               
               <Button 
                 variant="outline" 
-                className="gap-2 bg-background/80 backdrop-blur-sm shadow-sm hover:shadow-md transition-all" 
+                size="sm"
+                className="gap-1 sm:gap-2 bg-background/80 backdrop-blur-sm shadow-sm hover:shadow-md transition-all text-xs sm:text-sm h-8 sm:h-9 px-3 sm:px-4 w-full md:w-auto" 
                 onClick={() => {
                   if (!isEditing) {
                     // Pre-fill form dengan data user saat mulai edit
@@ -329,7 +330,7 @@ export default function AdminProfilePage() {
                 }}
                 disabled={isLoadingProfile}
               >
-                <Edit2 size={16} />
+                <Edit2 size={14} className="sm:w-4 sm:h-4" />
                 {isEditing ? "Batal" : "Edit Profile"}
               </Button>
             </div>

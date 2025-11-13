@@ -50,6 +50,8 @@ export default function AdminDashboard() {
   const [loadingFacilities, setLoadingFacilities] = useState(false)
   const [images, setImages] = useState<KosImage[]>([])
   const [loadingImages, setLoadingImages] = useState(false)
+  const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
 
   // Facilities state management
   const [addFacilityOpen, setAddFacilityOpen] = useState(false)
@@ -351,9 +353,25 @@ export default function AdminDashboard() {
     }
   }
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) {
+      setSelectedFile(file)
+      // Create preview
+      const reader = new FileReader()
+      reader.onloadend = () => {
+        setImagePreview(reader.result as string)
+      }
+      reader.readAsDataURL(file)
+    } else {
+      setSelectedFile(null)
+      setImagePreview(null)
+    }
+  }
+
   const uploadImage = async (form: FormData) => {
     if (!selected) return
-    const file = (form.get('image') as File | null) || null
+    const file = selectedFile || (form.get('image') as File | null) || null
     if (!file || file.size === 0) {
       toast.error('Gagal', 'Pilih file gambar terlebih dahulu')
       return
@@ -362,6 +380,8 @@ export default function AdminDashboard() {
       await KosApi.uploadKosImage(selected, file)
       toast.success('Berhasil', 'Gambar diunggah')
       ;(document.getElementById('image-form') as HTMLFormElement)?.reset()
+      setImagePreview(null)
+      setSelectedFile(null)
       loadImages()
     } catch (e: any) {
       toast.error('Gagal', e?.message || 'Gagal mengunggah gambar')
@@ -379,15 +399,15 @@ export default function AdminDashboard() {
         style={{ scaleX }}
       />
       
-      <motion.div initial="hidden" animate="show" variants={container} className="space-y-8 py-8">
-        <motion.div variants={item} className="flex items-center justify-between">
+      <motion.div initial="hidden" animate="show" variants={container} className="space-y-6 sm:space-y-7 md:space-y-8 py-4 sm:py-6 md:py-8 px-3 sm:px-4">
+        <motion.div variants={item} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div>
-            <h1 className="text-3xl md:text-4xl font-bold">Dashboard Admin</h1>
-            <p className="text-muted-foreground mt-2">Kelola listing aktif & tidak aktif dan fasilitasnya</p>
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold">Dashboard Admin</h1>
+            <p className="text-muted-foreground mt-1 sm:mt-2 text-xs sm:text-sm">Kelola listing aktif & tidak aktif dan fasilitasnya</p>
           </div>
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
-            <Button className="gap-2"><Plus size={18}/> Tambah Kos</Button>
+            <Button className="gap-1.5 sm:gap-2 h-9 sm:h-10 text-sm w-full sm:w-auto"><Plus size={16} className="sm:w-[18px] sm:h-[18px]"/><span className="hidden sm:inline">Tambah Kos</span><span className="inline sm:hidden">Tambah</span></Button>
           </DialogTrigger>
           <DialogContent className="rounded-2xl">
             <DialogHeader><DialogTitle>Tambah Kos</DialogTitle></DialogHeader>
@@ -411,28 +431,28 @@ export default function AdminDashboard() {
       {/* All Kos */}
       <motion.div variants={item}>
         <Card className="border-border/50">
-          <CardHeader className="flex items-center justify-between">
+          <CardHeader className="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-6">
             <div>
-              <CardTitle>Daftar Kos</CardTitle>
-              <CardDescription>Semua kos milik anda</CardDescription>
+              <CardTitle className="text-base sm:text-lg md:text-xl">Daftar Kos</CardTitle>
+              <CardDescription className="text-xs sm:text-sm mt-0.5 sm:mt-1">Semua kos milik anda</CardDescription>
             </div>
           </CardHeader>
-          <CardContent>
-            {loading && <div className="text-sm text-muted-foreground">Memuat...</div>}
+          <CardContent className="px-4 sm:px-6">
+            {loading && <div className="text-xs sm:text-sm text-muted-foreground">Memuat...</div>}
             {!loading && (all?.length ?? 0) === 0 && (
-              <div className="text-sm text-muted-foreground">Belum ada kos.</div>
+              <div className="text-xs sm:text-sm text-muted-foreground">Belum ada kos.</div>
             )}
-            <div className="space-y-4">
+            <div className="space-y-3 sm:space-y-4">
               {all.map(l => (
-                <div key={l.id} className="flex items-center justify-between p-4 border border-border rounded-lg hover:bg-muted/50 transition">
+                <div key={l.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 sm:p-4 border border-border rounded-lg hover:bg-muted/50 transition">
                   <div className="flex-1">
-                    <p className="font-medium">{l.name}</p>
-                    <p className="text-xs text-muted-foreground">{l.address} • Rp {l.price_per_month.toLocaleString('id-ID')}/bulan</p>
+                    <p className="font-medium text-sm sm:text-base">{l.name}</p>
+                    <p className="text-[10px] sm:text-xs text-muted-foreground mt-0.5">{l.address} • Rp {l.price_per_month.toLocaleString('id-ID')}/bulan</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Dialog open={!!editItem && editItem.id === l.id} onOpenChange={(o) => { if (!o) setEditItem(null); else setEditItem(l) }}>
                       <DialogTrigger asChild>
-                        <Button variant="outline" size="icon"><Edit size={18}/></Button>
+                        <Button variant="outline" size="icon" className="h-8 w-8 sm:h-9 sm:w-9"><Edit size={14} className="sm:w-[18px] sm:h-[18px]"/></Button>
                       </DialogTrigger>
                       <DialogContent className="rounded-2xl">
                         <DialogHeader><DialogTitle>Edit Kos</DialogTitle></DialogHeader>
@@ -453,7 +473,7 @@ export default function AdminDashboard() {
                     </Dialog>
                     <AlertDialog open={deleteId === l.id} onOpenChange={(o) => { if (!o) setDeleteId(null); else setDeleteId(l.id) }}>
                       <AlertDialogTrigger asChild>
-                        <Button variant="outline" size="icon"><Trash2 size={18} className="text-destructive"/></Button>
+                        <Button variant="outline" size="icon" className="h-8 w-8 sm:h-9 sm:w-9"><Trash2 size={14} className="sm:w-[18px] sm:h-[18px] text-destructive"/></Button>
                       </AlertDialogTrigger>
                       <AlertDialogContent className="rounded-2xl">
                         <AlertDialogHeader>
@@ -478,20 +498,20 @@ export default function AdminDashboard() {
       {/* Facilities Management for selected listing */}
       <motion.div variants={item}>
         <Card className="border-border/50">
-          <CardHeader>
-            <div className="flex items-center justify-between">
+          <CardHeader className="px-4 sm:px-6 py-4 sm:py-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Settings2 className="text-primary" />
+                <Settings2 className="text-primary w-4 h-4 sm:w-5 sm:h-5" />
                 <div>
-                  <CardTitle>Manajemen Fasilitas</CardTitle>
-                  <CardDescription>Kelola fasilitas untuk listing terpilih</CardDescription>
+                  <CardTitle className="text-base sm:text-lg md:text-xl">Manajemen Fasilitas</CardTitle>
+                  <CardDescription className="text-xs sm:text-sm mt-0.5">Kelola fasilitas untuk listing terpilih</CardDescription>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
                 <select 
                   value={selected ?? ''} 
                   onChange={(e) => setSelected(Number(e.target.value))} 
-                  className="h-9 rounded-md border bg-transparent px-3 text-sm"
+                  className="h-8 sm:h-9 rounded-md border bg-transparent px-3 text-xs sm:text-sm w-full sm:w-auto"
                 >
                   {(Array.isArray(listings) ? listings : []).map(l => (
                     <option key={l.id} value={l.id}>{l.name}</option>
@@ -502,11 +522,12 @@ export default function AdminDashboard() {
                     <Button 
                       variant="default" 
                       size="sm" 
+                      className="h-8 sm:h-9 text-xs sm:text-sm w-full sm:w-auto"
                       disabled={!selected}
                       onClick={() => setFacilityName('')}
                     >
-                      <Plus size={16} className="mr-1" />
-                      Tambah
+                      <Plus size={14} className="sm:w-4 sm:h-4 mr-1" />
+                      Tambah Fasilitas
                     </Button>
                   </DialogTrigger>
                   <DialogContent>
@@ -547,29 +568,29 @@ export default function AdminDashboard() {
               </div>
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-4 sm:px-6">
             {loadingFacilities && (
-              <div className="text-sm text-muted-foreground">Memuat fasilitas...</div>
+              <div className="text-xs sm:text-sm text-muted-foreground">Memuat fasilitas...</div>
             )}
             {!loadingFacilities && facilities.length === 0 && (
-              <div className="text-sm text-muted-foreground">
+              <div className="text-xs sm:text-sm text-muted-foreground">
                 Belum ada fasilitas. Klik tombol "Tambah" untuk menambahkan.
-                <div className="text-xs mt-2 opacity-50">
+                <div className="text-[10px] sm:text-xs mt-2 opacity-50">
                   Debug: selected={selected}, facilities.length={facilities.length}
                 </div>
               </div>
             )}
-            <div className="space-y-3">
+            <div className="space-y-2 sm:space-y-3">
               {facilities.map(f => (
                 <motion.div 
                   key={f.id} 
-                  className="p-3 border border-border rounded-xl flex items-center justify-between hover:bg-muted/40 transition"
+                  className="p-3 sm:p-4 border border-border rounded-lg sm:rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-0 hover:bg-muted/40 transition"
                   whileHover={{ scale: 1.01 }}
                   transition={{ type: "spring", stiffness: 300 }}
                 >
-                  <div>
-                    <p className="font-medium">{(f as any).name || f.facility || 'N/A'}</p>
-                    <p className="text-xs text-muted-foreground">ID: {f.id}</p>
+                  <div className="flex-1">
+                    <p className="font-medium text-sm sm:text-base">{(f as any).name || f.facility || 'N/A'}</p>
+                    <p className="text-[10px] sm:text-xs text-muted-foreground mt-0.5">ID: {f.id}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Dialog 
@@ -585,8 +606,8 @@ export default function AdminDashboard() {
                       }}
                     >
                       <DialogTrigger asChild>
-                        <Button variant="outline" size="sm">
-                          <Edit size={14} className="mr-1" />
+                        <Button variant="outline" size="sm" className="h-8 sm:h-9 text-xs sm:text-sm">
+                          <Edit size={14} className="sm:w-4 sm:h-4 mr-1" />
                           Edit
                         </Button>
                       </DialogTrigger>
@@ -633,8 +654,8 @@ export default function AdminDashboard() {
                       onOpenChange={(open) => setDeleteFacilityId(open ? f.id : null)}
                     >
                       <AlertDialogTrigger asChild>
-                        <Button variant="destructive" size="sm">
-                          <Trash2 size={14} className="mr-1" />
+                        <Button variant="destructive" size="sm" className="h-8 sm:h-9 text-xs sm:text-sm">
+                          <Trash2 size={14} className="sm:w-4 sm:h-4 mr-1" />
                           Hapus
                         </Button>
                       </AlertDialogTrigger>
@@ -669,35 +690,126 @@ export default function AdminDashboard() {
       {/* Images Management for selected listing */}
       <motion.div variants={item}>
         <Card className="border-border/50">
-          <CardHeader className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Settings2 className="text-primary" />
-              <div>
-                <CardTitle>Manajemen Gambar</CardTitle>
-                <CardDescription>Unggah dan lihat gambar untuk listing terpilih</CardDescription>
+          <CardHeader className="px-4 sm:px-6 py-4 sm:py-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Settings2 className="text-primary w-4 h-4 sm:w-5 sm:h-5" />
+                <div>
+                  <CardTitle className="text-base sm:text-lg md:text-xl">Manajemen Gambar</CardTitle>
+                  <CardDescription className="text-xs sm:text-sm mt-0.5">Unggah dan lihat gambar untuk listing terpilih</CardDescription>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+                <select 
+                  value={selected ?? ''} 
+                  onChange={(e) => setSelected(Number(e.target.value))} 
+                  className="h-8 sm:h-9 rounded-md border bg-transparent px-3 text-xs sm:text-sm w-full sm:w-auto"
+                >
+                  {(Array.isArray(listings) ? listings : []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  className="bg-transparent h-8 sm:h-9 text-xs sm:text-sm w-full sm:w-auto" 
+                  onClick={loadImages}
+                >
+                  Muat Ulang
+                </Button>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <select value={selected ?? ''} onChange={(e) => setSelected(Number(e.target.value))} className="h-9 rounded-md border bg-transparent px-3 text-sm">
-                {(Array.isArray(listings) ? listings : []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-              <Button variant="outline" className="bg-transparent" onClick={loadImages}>Muat Ulang</Button>
-            </div>
           </CardHeader>
-          <CardContent>
-            <form id="image-form" action={uploadImage} className="grid md:grid-cols-3 gap-3 mb-4 items-center">
-              <Input name="image" type="file" accept="image/*" required />
-              <div />
-              <Button type="submit">Unggah</Button>
-            </form>
-            {loadingImages && <div className="text-sm text-muted-foreground">Memuat gambar...</div>}
-            {!loadingImages && images.length === 0 && <div className="text-sm text-muted-foreground">Belum ada gambar.</div>}
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
-              {images.map(img => (
-                <div key={img.id} className="relative rounded-md overflow-hidden border">
-                  <img src={(img as any).url || img.file || '/images/no-image.png'} alt={`img-${img.id}`} className="w-full h-24 object-cover" />
+          <CardContent className="px-4 sm:px-6">
+            <div className="mb-6 p-4 border-2 border-dashed rounded-xl bg-muted/20">
+              <form id="image-form" action={uploadImage} className="space-y-4">
+                <div className="flex flex-col md:flex-row gap-4">
+                  {/* Preview Section */}
+                  <div className="flex-shrink-0">
+                    <label className="text-xs sm:text-sm font-medium text-muted-foreground block mb-2">Preview</label>
+                    <div className="w-full md:w-40 h-40 border-2 border-dashed rounded-lg overflow-hidden bg-muted/30 flex items-center justify-center">
+                      {imagePreview ? (
+                        <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="text-center text-muted-foreground p-4">
+                          <Settings2 className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                          <p className="text-xs">Belum ada gambar</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* File Input & Button Section */}
+                  <div className="flex-1 space-y-3">
+                    <div className="space-y-2">
+                      <label className="text-xs sm:text-sm font-medium text-muted-foreground">Pilih Gambar</label>
+                      <div className="relative">
+                        <input
+                          id="file-input"
+                          name="image"
+                          type="file"
+                          accept="image/*"
+                          onChange={handleFileChange}
+                          className="hidden"
+                          required
+                        />
+                        <label
+                          htmlFor="file-input"
+                          className="flex items-center justify-center gap-2 w-full h-10 px-4 border-2 border-border rounded-lg cursor-pointer hover:bg-muted/50 transition-colors bg-background"
+                        >
+                          <Plus size={16} />
+                          <span className="text-sm font-medium">
+                            {selectedFile ? selectedFile.name : 'Pilih File Gambar'}
+                          </span>
+                        </label>
+                      </div>
+                      <p className="text-xs text-muted-foreground">Format: JPG, PNG, GIF (Max 5MB)</p>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <Button 
+                        type="submit" 
+                        size="sm" 
+                        className="flex-1 h-10 text-sm"
+                        disabled={!selectedFile}
+                      >
+                        <Plus size={16} className="mr-2" />
+                        Unggah Gambar
+                      </Button>
+                      {selectedFile && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-10"
+                          onClick={() => {
+                            setImagePreview(null)
+                            setSelectedFile(null)
+                            ;(document.getElementById('file-input') as HTMLInputElement).value = ''
+                          }}
+                        >
+                          Batal
+                        </Button>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              ))}
+              </form>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="text-sm font-semibold">Gambar yang Sudah Diunggah</h3>
+              {loadingImages && <div className="text-xs sm:text-sm text-muted-foreground">Memuat gambar...</div>}
+              {!loadingImages && images.length === 0 && <div className="text-xs sm:text-sm text-muted-foreground">Belum ada gambar.</div>}
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3">
+                {images.map(img => (
+                  <div key={img.id} className="relative rounded-md overflow-hidden border aspect-square">
+                    <img 
+                      src={(img as any).url || img.file || '/images/no-image.png'} 
+                      alt={`img-${img.id}`} 
+                      className="w-full h-full object-cover" 
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           </CardContent>
         </Card>

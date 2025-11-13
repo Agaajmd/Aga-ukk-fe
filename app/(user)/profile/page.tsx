@@ -440,39 +440,7 @@ export default function ProfilePage() {
     if (profileData?.id || contextUser?.id) load()
   }, [profileData?.id, contextUser?.id])
 
-  // Load minimal kos info for saved kos ids
-  useEffect(() => {
-    const run = async () => {
-      const ids = (profileData?.savedKos || contextUser?.savedKos || [])
-      if (ids.length === 0) { setSavedDetails({}); return }
-      
-      const results: Record<number, { name: string; address: string; price: number }> = {}
-      
-      // Load kos details with timeout protection
-      const loadPromises = ids.map(async (id: number) => {
-        try {
-          const timeoutPromise = new Promise((_, reject) => 
-            setTimeout(() => reject(new Error('Timeout')), 5000)
-          )
-          
-          const loadPromise = KosApi.getKos(id)
-          const { data } = await Promise.race([loadPromise, timeoutPromise]) as any
-          
-          if (data) {
-            results[id] = { name: data.name, address: data.address, price: data.price_per_month }
-          }
-        } catch (error) {
-          // Silently ignore if kos not found or timeout
-          console.log(`[Profile] Kos #${id} skipped:`, error instanceof Error ? error.message : 'error')
-        }
-      })
-      
-      await Promise.all(loadPromises)
-      setSavedDetails(results)
-    }
-    run()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileData?.savedKos, contextUser?.savedKos])
+
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -607,28 +575,28 @@ export default function ProfilePage() {
             <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZGVmcz48cGF0dGVybiBpZD0iZ3JpZCIgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiBwYXR0ZXJuVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48cGF0aCBkPSJNIDQwIDAgTCAwIDAgMCA0MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMSkiIHN0cm9rZS13aWR0aD0iMSIvPjwvcGF0dGVybj48L2RlZnM+PHJlY3Qgd2lkdGg9IjEwMCUiIGhlaWdodD0iMTAwJSIgZmlsbD0idXJsKCNncmlkKSIvPjwvc3ZnPg==')] opacity-50" />
           </div>
           
-          <CardContent className="pt-6 pb-8 -mt-16 relative">
-            <div className="flex flex-col md:flex-row items-start md:items-end gap-6">
+          <CardContent className="pt-6 pb-8 -mt-16 relative px-4 md:px-6">
+            <div className="flex flex-col md:flex-row items-start md:items-end gap-4 md:gap-6">
               <motion.div 
-                className="flex items-start gap-6 flex-1"
+                className="flex items-start gap-3 sm:gap-4 md:gap-6 flex-1 w-full"
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
               >
-                <Avatar className="w-32 h-32 ring-4 ring-background shadow-xl">
+                <Avatar className="w-20 h-20 sm:w-24 sm:h-24 md:w-32 md:h-32 ring-4 ring-background shadow-xl flex-shrink-0">
                   <AvatarImage src={user?.avatar} alt={user?.name} />
-                  <AvatarFallback className="text-4xl font-bold bg-primary/20 text-primary">
-                    {user?.name ? user.name.charAt(0).toUpperCase() : <User className="w-12 h-12" />}
+                  <AvatarFallback className="text-2xl sm:text-3xl md:text-4xl font-bold bg-primary/20 text-primary">
+                    {user?.name ? user.name.charAt(0).toUpperCase() : <User className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12" />}
                   </AvatarFallback>
                 </Avatar>
-                <div className="flex-1 space-y-3 pt-16">
+                <div className="flex-1 space-y-2 sm:space-y-3 pt-12 sm:pt-14 md:pt-16 min-w-0">
                   {/* Nama Lengkap - Prominent Display */}
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <User className="w-5 h-5 text-primary" />
-                      <span className="text-sm font-medium text-muted-foreground">Nama Lengkap</span>
+                      <User className="w-4 h-4 sm:w-5 sm:h-5 text-primary flex-shrink-0" />
+                      <span className="text-xs sm:text-sm font-medium text-muted-foreground">Nama Lengkap</span>
                     </div>
-                    <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+                    <h1 className="text-xl sm:text-2xl md:text-3xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent break-words">
                       {(() => {
                         console.log('[Profile RENDER] 🎨 Rendering name, user object:', user)
                         console.log('[Profile RENDER] 🎨 user?.name value:', user?.name)
@@ -639,15 +607,15 @@ export default function ProfilePage() {
                   </div>
                   
                   <div className="flex items-center gap-2 text-muted-foreground">
-                    <Mail className="w-4 h-4" />
-                    <span className="text-sm">{user?.email}</span>
+                    <Mail className="w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" />
+                    <span className="text-xs sm:text-sm truncate">{user?.email}</span>
                   </div>
                   
                   <div className="flex gap-2 flex-wrap">
-                    <Badge className="bg-primary/10 text-primary border-primary/20 hover:bg-primary/20">
+                    <Badge className="bg-primary/10 text-primary border-primary/20 hover:bg-primary/20 text-xs sm:text-sm">
                       {user?.role === 'OWNER' ? '🏠 Pemilik Kos' : '👤 Pencari Kos'}
                     </Badge>
-                    <Badge variant="outline" className="text-xs">
+                    <Badge variant="outline" className="text-[10px] sm:text-xs">
                       Role: {user?.role || 'SOCIETY'}
                     </Badge>
                   </div>
@@ -656,7 +624,8 @@ export default function ProfilePage() {
               
               <Button 
                 variant="outline" 
-                className="gap-2 bg-background/80 backdrop-blur-sm shadow-sm hover:shadow-md transition-all" 
+                size="sm"
+                className="gap-1 sm:gap-2 bg-background/80 backdrop-blur-sm shadow-sm hover:shadow-md transition-all text-xs sm:text-sm h-8 sm:h-9 px-3 sm:px-4 w-full md:w-auto" 
                 onClick={() => {
                   if (!isEditing) {
                     // Pre-fill form dengan data user saat mulai edit
@@ -677,7 +646,7 @@ export default function ProfilePage() {
                 }}
                 disabled={isLoadingProfile}
               >
-                <Edit2 size={16} />
+                <Edit2 size={14} className="sm:w-4 sm:h-4" />
                 {isEditing ? "Batal" : "Edit Profile"}
               </Button>
             </div>
@@ -699,13 +668,13 @@ export default function ProfilePage() {
             }}
           >
             <Card className="border-border/50 shadow-lg">
-            <CardHeader className="bg-primary/5">
+            <CardHeader className="bg-primary/5 px-4 md:px-6 py-4 md:py-6">
               <div>
-                <CardTitle className="text-xl">✏️ Edit Profil</CardTitle>
-                <CardDescription className="mt-1">Update informasi pribadi Anda</CardDescription>
+                <CardTitle className="text-base sm:text-lg md:text-xl">✏️ Edit Profil</CardTitle>
+                <CardDescription className="mt-1 text-xs sm:text-sm">Update informasi pribadi Anda</CardDescription>
               </div>
             </CardHeader>
-            <CardContent className="pt-6">
+            <CardContent className="pt-4 md:pt-6 px-4 md:px-6">
               {!user ? (
                 <div className="space-y-4">
                   <div className="h-11 bg-muted/50 animate-pulse rounded-lg" />
@@ -713,11 +682,11 @@ export default function ProfilePage() {
                   <div className="h-11 bg-muted/50 animate-pulse rounded-lg" />
                 </div>
               ) : (
-              <form className="space-y-5" onSubmit={handleSubmit}>
-                <div className="grid md:grid-cols-2 gap-5">
-                  <div className="space-y-2">
-                    <Label htmlFor="name" className="text-sm font-semibold flex items-center gap-2">
-                      👤 Nama Lengkap
+              <form className="space-y-3 sm:space-y-4 md:space-y-5" onSubmit={handleSubmit}>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 md:gap-5">
+                  <div className="space-y-1.5 sm:space-y-2">
+                    <Label htmlFor="name" className="text-xs sm:text-sm font-semibold flex items-center gap-1 sm:gap-2">
+                      <span className="text-base sm:text-sm">👤</span> Nama Lengkap
                       <span className="text-red-500">*</span>
                     </Label>
                     <Input 
@@ -727,14 +696,14 @@ export default function ProfilePage() {
                       onChange={handleChange}
                       disabled={isSaving}
                       placeholder="Masukkan nama lengkap"
-                      className="h-11"
+                      className="h-9 sm:h-10 md:h-11 text-sm"
                       required
                     />
                   </div>
                   
-                  <div className="space-y-2">
-                    <Label htmlFor="email" className="text-sm font-semibold flex items-center gap-2">
-                      📧 Email
+                  <div className="space-y-1.5 sm:space-y-2">
+                    <Label htmlFor="email" className="text-xs sm:text-sm font-semibold flex items-center gap-1 sm:gap-2">
+                      <span className="text-base sm:text-sm">📧</span> Email
                       <span className="text-red-500">*</span>
                     </Label>
                     <Input 
@@ -745,15 +714,15 @@ export default function ProfilePage() {
                       onChange={handleChange}
                       disabled={isSaving}
                       placeholder="email@example.com"
-                      className="h-11"
+                      className="h-9 sm:h-10 md:h-11 text-sm"
                       required
                     />
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="phone" className="text-sm font-semibold flex items-center gap-2">
-                    📱 Nomor Telepon
+                <div className="space-y-1.5 sm:space-y-2">
+                  <Label htmlFor="phone" className="text-xs sm:text-sm font-semibold flex items-center gap-1 sm:gap-2">
+                    <span className="text-base sm:text-sm">📱</span> Nomor Telepon
                   </Label>
                   <Input 
                     id="phone" 
@@ -762,14 +731,14 @@ export default function ProfilePage() {
                     onChange={handleChange}
                     disabled={isSaving}
                     placeholder="08xxxxxxxxxx"
-                    className="h-11"
+                    className="h-9 sm:h-10 md:h-11 text-sm"
                   />
                 </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="password" className="text-sm font-semibold flex items-center gap-2">
-                    🔒 Password Baru
-                    <Badge variant="secondary" className="text-xs ml-auto">Opsional</Badge>
+                <div className="space-y-1.5 sm:space-y-2">
+                  <Label htmlFor="password" className="text-xs sm:text-sm font-semibold flex items-center gap-1 sm:gap-2">
+                    <span className="text-base sm:text-sm">🔒</span> Password Baru
+                    <Badge variant="secondary" className="text-[10px] sm:text-xs ml-auto">Opsional</Badge>
                   </Label>
                   <Input 
                     id="password" 
@@ -779,18 +748,18 @@ export default function ProfilePage() {
                     value={formData.password} 
                     onChange={handleChange}
                     disabled={isSaving}
-                    className="h-11"
+                    className="h-9 sm:h-10 md:h-11 text-sm"
                   />
-                  <p className="text-xs text-muted-foreground flex items-center gap-1">
+                  <p className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1">
                     💡 Kosongkan field ini jika tidak ingin mengubah password
                   </p>
                 </div>
 
-                <div className="flex gap-3 pt-4 border-t">
+                <div className="flex gap-2 sm:gap-3 pt-3 sm:pt-4 border-t">
                   <Button 
                     type="button"
                     variant="outline" 
-                    className="flex-1 h-11" 
+                    className="flex-1 h-9 sm:h-10 md:h-11 text-xs sm:text-sm" 
                     onClick={() => {
                       setIsEditing(false)
                       setFormData({
@@ -806,13 +775,14 @@ export default function ProfilePage() {
                   </Button>
                   <Button 
                     type="submit" 
-                    className="flex-1 h-11 gap-2" 
+                    className="flex-1 h-9 sm:h-10 md:h-11 gap-1.5 sm:gap-2 text-xs sm:text-sm" 
                     disabled={isSaving}
                   >
                     {isSaving ? (
                       <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Menyimpan...
+                        <Loader2 className="h-3 w-3 sm:h-4 sm:w-4 animate-spin" />
+                        <span className="hidden sm:inline">Menyimpan...</span>
+                        <span className="inline sm:hidden">Simpan...</span>
                       </>
                     ) : (
                       <>
@@ -831,42 +801,24 @@ export default function ProfilePage() {
       </AnimatePresence>
 
       {/* Quick Stats */}
-      <motion.div variants={container} className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {/* Quick Stats - Responsive */}
+      <motion.div variants={container} className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
         <motion.div 
           variants={item}
           whileHover={{ scale: 1.02, y: -5 }}
           transition={{ type: "spring", stiffness: 300, damping: 20 }}
         >
           <Card className="border-border/50 hover:border-primary/50 transition-colors duration-300">
-            <CardContent className="pt-6 text-center">
+            <CardContent className="pt-4 sm:pt-5 md:pt-6 text-center">
               <motion.div 
-                className="text-3xl font-bold text-primary"
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ type: "spring", stiffness: 500, delay: 0.3 }}
-              >
-                {user?.savedKos?.length ?? 0}
-              </motion.div>
-              <p className="text-sm text-muted-foreground mt-2">Kos Disimpan</p>
-            </CardContent>
-          </Card>
-        </motion.div>
-        <motion.div 
-          variants={item}
-          whileHover={{ scale: 1.02, y: -5 }}
-          transition={{ type: "spring", stiffness: 300, damping: 20 }}
-        >
-          <Card className="border-border/50 hover:border-primary/50 transition-colors duration-300">
-            <CardContent className="pt-6 text-center">
-              <motion.div 
-                className="text-3xl font-bold text-primary"
+                className="text-2xl sm:text-3xl font-bold text-primary"
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
                 transition={{ type: "spring", stiffness: 500, delay: 0.4 }}
               >
                 {applications.filter(a => a.status === 'PENDING').length}
               </motion.div>
-              <p className="text-sm text-muted-foreground mt-2">Menunggu</p>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-1.5 sm:mt-2">Menunggu</p>
             </CardContent>
           </Card>
         </motion.div>
@@ -876,82 +828,34 @@ export default function ProfilePage() {
           transition={{ type: "spring", stiffness: 300, damping: 20 }}
         >
           <Card className="border-border/50 hover:border-primary/50 transition-colors duration-300">
-            <CardContent className="pt-6 text-center">
+            <CardContent className="pt-4 sm:pt-5 md:pt-6 text-center">
               <motion.div 
-                className="text-3xl font-bold text-primary"
+                className="text-2xl sm:text-3xl font-bold text-primary"
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
                 transition={{ type: "spring", stiffness: 500, delay: 0.5 }}
               >
                 {applications.filter(a => a.status === 'ACCEPT' || a.status === 'ACCEPTED').length}
               </motion.div>
-              <p className="text-sm text-muted-foreground mt-2">Diterima</p>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-1.5 sm:mt-2">Diterima</p>
             </CardContent>
           </Card>
         </motion.div>
       </motion.div>
 
-      {/* Saved Kos */}
-      <motion.div variants={item}>
-        <Card className="border-border/50">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle>Kos Tersimpan</CardTitle>
-                <CardDescription>Kos favorit Anda</CardDescription>
-              </div>
-              <Button variant="outline" size="sm">
-                Lihat Semua
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {(user?.savedKos || []).filter((savedId: number) => savedDetails[savedId]).map((savedId: number) => {
-                const detail = savedDetails[savedId]
-                return (
-                  <div key={savedId} className="flex items-center justify-between p-4 border border-border rounded-lg">
-                    <div className="flex-1">
-                      <p className="font-medium">{detail.name}</p>
-                      <p className="text-xs text-muted-foreground">{detail.address}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold text-primary">Rp{detail.price.toLocaleString('id-ID')}</p>
-                      <Link href={`/kos/${savedId}`}>
-                        <Button size="sm" variant="outline" className="mt-1">Lihat</Button>
-                      </Link>
-                    </div>
-                  </div>
-                )
-              })}
-              {(!user?.savedKos || user.savedKos.length === 0) && (
-                <div className="text-sm text-muted-foreground text-center py-4">
-                  Belum ada kos tersimpan.
-                </div>
-              )}
-              {(user?.savedKos && user.savedKos.length > 0 && Object.keys(savedDetails).length === 0) && (
-                <div className="text-sm text-muted-foreground text-center py-4">
-                  Kos yang tersimpan tidak ditemukan atau tidak dapat dimuat.
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </motion.div>
-
       {/* Applications History */}
       <motion.div variants={item}>
         <Card className="border-border/50">
-          <CardHeader>
-            <CardTitle>Riwayat Pengajuan Sewa</CardTitle>
-            <CardDescription>
+          <CardHeader className="px-4 md:px-6 py-4 md:py-6">
+            <CardTitle className="text-base sm:text-lg md:text-xl">Riwayat Pengajuan Sewa</CardTitle>
+            <CardDescription className="text-xs sm:text-sm mt-0.5 sm:mt-1">
               Semua pengajuan yang pernah Anda kirim
-              <span className="block text-xs text-muted-foreground mt-1">
+              <span className="block text-[10px] sm:text-xs text-muted-foreground mt-1">
                 📊 Total: {applications.length} pengajuan
               </span>
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-2 sm:space-y-3 px-4 md:px-6">
             {applications.map((a) => {
               const isAccepted = a.status === 'ACCEPT' || a.status === 'ACCEPTED'
               const isRejected = a.status === 'REJECT' || a.status === 'REJECTED'
@@ -967,18 +871,18 @@ export default function ProfilePage() {
                 'Menunggu'
               
               return (
-                <div key={a.id} className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 border border-border rounded-lg hover:border-primary/50 transition-colors">
-                  <div className="space-y-2 flex-1">
-                    <div className="flex items-center gap-2">
-                      <div className="font-medium text-base">Booking #{a.id}</div>
-                      <Badge className={`${statusColor} border`}>
+                <div key={a.id} className="flex flex-col gap-3 p-3 sm:p-4 border border-border rounded-lg hover:border-primary/50 transition-colors">
+                  <div className="space-y-1.5 sm:space-y-2 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className="font-medium text-sm sm:text-base">Booking #{a.id}</div>
+                      <Badge className={`${statusColor} border text-[10px] sm:text-xs`}>
                         {statusText}
                       </Badge>
                     </div>
-                    <div className="text-sm text-muted-foreground">
+                    <div className="text-xs sm:text-sm text-muted-foreground">
                       Kos ID: {a.kosId}
                     </div>
-                    <div className="flex gap-4 text-xs text-muted-foreground">
+                    <div className="flex flex-col sm:flex-row gap-1 sm:gap-4 text-[10px] sm:text-xs text-muted-foreground">
                       <span>Mulai: {new Date(a.start_date).toLocaleDateString('id-ID')}</span>
                       <span>Selesai: {new Date(a.end_date).toLocaleDateString('id-ID')}</span>
                     </div>
@@ -988,18 +892,20 @@ export default function ProfilePage() {
                       <Button 
                         size="sm" 
                         variant="outline" 
-                        className="gap-2"
+                        className="gap-1 sm:gap-2 h-7 sm:h-8 text-xs px-2 sm:px-3"
                         onClick={() => handleDownloadInvoice(a.id, false)}
                       >
-                        Invoice
+                        <span className="hidden sm:inline">Invoice</span>
+                        <span className="inline sm:hidden">📄</span>
                       </Button>
                       <Button 
                         size="sm" 
                         variant="outline" 
-                        className="gap-2"
+                        className="gap-1 sm:gap-2 h-7 sm:h-8 text-xs px-2 sm:px-3"
                         onClick={() => handleDownloadInvoice(a.id, true)}
                       >
-                        Thermal
+                        <span className="hidden sm:inline">Thermal</span>
+                        <span className="inline sm:hidden">🧾</span>
                       </Button>
                     </div>
                   )}
@@ -1007,15 +913,16 @@ export default function ProfilePage() {
               )
             })}
             {applications.length === 0 && (
-              <div className="text-center py-8 text-muted-foreground">
-                <p className="mb-4">Belum ada pengajuan sewa.</p>
+              <div className="text-center py-6 sm:py-8 text-muted-foreground">
+                <p className="mb-3 sm:mb-4 text-xs sm:text-sm">Belum ada pengajuan sewa.</p>
                 <div className="flex gap-2 justify-center">
                   <Link href="/search">
-                    <Button variant="outline" size="sm">Cari Kos</Button>
+                    <Button variant="outline" size="sm" className="h-8 sm:h-9 text-xs sm:text-sm">Cari Kos</Button>
                   </Link>
                   <Button 
                     variant="outline" 
                     size="sm"
+                    className="h-8 sm:h-9 text-xs sm:text-sm"
                     onClick={async () => {
                       try {
                         const { data: bookings } = await BookingApi.myBookings()

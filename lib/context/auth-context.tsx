@@ -16,7 +16,6 @@ export interface User {
   role: UserRole
   avatar?: string
   phone?: string
-  savedKos?: number[]
 }
 
 interface AuthContextType {
@@ -27,8 +26,6 @@ interface AuthContextType {
   logout: () => void
   updateUser: (updates: Partial<User>) => void
   loading: boolean
-  toggleSaved: (kosId: number) => void
-  setSaved: (ids: number[]) => void
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -36,20 +33,6 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
-
-  const storageKey = (uid?: number) => `savedKos:${uid ?? 'guest'}`
-  const loadSaved = (uid?: number): number[] => {
-    try {
-      const raw = localStorage.getItem(storageKey(uid))
-      const arr = raw ? JSON.parse(raw) : []
-      return Array.isArray(arr) ? arr.filter((n) => typeof n === 'number') : []
-    } catch {
-      return []
-    }
-  }
-  const persistSaved = (uid: number | undefined, ids: number[]) => {
-    try { localStorage.setItem(storageKey(uid), JSON.stringify(ids)) } catch {}
-  }
 
   // bootstrap from token
   useEffect(() => {
@@ -76,11 +59,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const mapped = mapApiUser(apiUser)
         console.log('[AuthContext] 📦 Mapped user:', mapped)
         
-        const saved = loadSaved(mapped.id)
-        const finalUser = { ...mapped, savedKos: saved }
-        
-        console.log('[AuthContext] 💾 Setting user to state:', finalUser)
-        setUser(finalUser)
+        console.log('[AuthContext] 💾 Setting user to state:', mapped)
+        setUser(mapped)
         console.log('[AuthContext] ✅ Bootstrap complete, user set!')
       } catch (error: any) {
         console.error('[AuthContext] ❌ Bootstrap error:', error)
@@ -143,11 +123,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const mapped = mapApiUser(apiUser)
     console.log('[AuthContext] ✅ Mapped user:', mapped)
     
-    const saved = loadSaved(mapped.id)
-    const finalUser = { ...mapped, savedKos: saved }
-    
-    console.log('[AuthContext] 💾 Setting user to state:', finalUser)
-    setUser(finalUser)
+    console.log('[AuthContext] 💾 Setting user to state:', mapped)
+    setUser(mapped)
     console.log('[AuthContext] ✅ Login complete!')
     console.log('[AuthContext] ========== LOGIN END ==========')
     
@@ -188,28 +165,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser((prev) => (prev ? { ...prev, ...updates } : prev))
   }, [])
 
-  const toggleSaved = useCallback((kosId: number) => {
-    setUser((prev) => {
-      if (!prev) return prev
-      const current = prev.savedKos || []
-      const next = current.includes(kosId)
-        ? current.filter((id) => id !== kosId)
-        : [...current, kosId]
-      persistSaved(prev.id, next)
-      return { ...prev, savedKos: next }
-    })
-  }, [])
-
-  const setSaved = useCallback((ids: number[]) => {
-    setUser((prev) => {
-      if (!prev) return prev
-      persistSaved(prev.id, ids)
-      return { ...prev, savedKos: ids }
-    })
-  }, [])
-
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, register, logout, updateUser, loading, toggleSaved, setSaved }}>
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, register, logout, updateUser, loading }}>
       {children}
     </AuthContext.Provider>
   )

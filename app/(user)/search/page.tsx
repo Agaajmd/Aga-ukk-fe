@@ -4,7 +4,7 @@ import { motion, useScroll, useSpring } from "framer-motion"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { SearchIcon, MapPin, Heart, ChevronRight } from "lucide-react"
+import { SearchIcon, MapPin, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import { KosApi } from "@/lib/api"
 import type { KosItem, FacilityItem } from "@/lib/api/types"
@@ -27,7 +27,7 @@ const item = {
 }
 
 export default function SearchPage() {
-  const { user, toggleSaved } = useAuth()
+  const { user } = useAuth()
   const { scrollYProgress } = useScroll()
   const scaleX = useSpring(scrollYProgress, {
     stiffness: 100,
@@ -37,7 +37,6 @@ export default function SearchPage() {
   
   const [searchTerm, setSearchTerm] = useState("")
   const [priceFilter, setPriceFilter] = useState("all")
-  const [savedKos, setSavedKos] = useState<number[]>([])
   const [genderFilter, setGenderFilter] = useState<'all' | 'male' | 'female' | 'mixed'>('all')
   const [listings, setListings] = useState<KosItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -105,10 +104,6 @@ export default function SearchPage() {
     load()
   }, [])
 
-  useEffect(() => {
-    setSavedKos(user?.savedKos || [])
-  }, [user?.savedKos])
-
   const filteredListings = (Array.isArray(listings) ? listings : []).filter((kos) => {
     const k: any = kos as any
     const nameStr = (k?.name || k?.title || k?.nama || '').toString().toLowerCase()
@@ -129,11 +124,6 @@ export default function SearchPage() {
 
     return matchesSearch && matchesPrice && matchesGender
   })
-
-  const toggleSave = (id: number) => {
-    toggleSaved(id)
-    setSavedKos((prev) => (prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id]))
-  }
 
   return (
     <>
@@ -163,53 +153,53 @@ export default function SearchPage() {
       </motion.div>
 
       {/* Filter & Results */}
-  <div className="grid lg:grid-cols-4 gap-6">
-        {/* Sidebar Filters */}
-        <motion.div variants={item} className="lg:col-span-1">
-          <div className="space-y-4 sticky top-24">
+  <div className="grid lg:grid-cols-4 gap-4 sm:gap-6">
+        {/* Sidebar Filters - 2 columns on mobile, stack on desktop */}
+        <motion.div variants={item} className="lg:col-span-1 col-span-full">
+          <div className="grid grid-cols-2 lg:grid-cols-1 gap-3 sm:gap-4 lg:sticky lg:top-24">
             {/* Price Filter */}
             <Card className="border-border/50">
-              <CardContent className="pt-6 space-y-3">
-                <h3 className="font-semibold mb-4">Filter Harga</h3>
+              <CardContent className="pt-4 sm:pt-5 md:pt-6 space-y-2 sm:space-y-3 px-3 sm:px-4 md:px-6">
+                <h3 className="font-semibold mb-2 sm:mb-3 md:mb-4 text-xs sm:text-sm md:text-base">Filter Harga</h3>
                 {[
                   { value: "all", label: "Semua Harga" },
-                  { value: "under1", label: "Dibawah Rp 1 Juta" },
+                  { value: "under1", label: "< Rp 1 Juta" },
                   { value: "1to2", label: "Rp 1-2 Juta" },
-                  { value: "over2", label: "Diatas Rp 2 Juta" },
+                  { value: "over2", label: "> Rp 2 Juta" },
                 ].map((option) => (
-                  <label key={option.value} className="flex items-center gap-3 cursor-pointer">
+                  <label key={option.value} className="flex items-center gap-2 sm:gap-3 cursor-pointer">
                     <input
                       type="radio"
                       name="price"
                       value={option.value}
                       checked={priceFilter === option.value}
                       onChange={(e) => setPriceFilter(e.target.value)}
-                      className="w-4 h-4"
+                      className="w-3 h-3 sm:w-4 sm:h-4"
                     />
-                    <span className="text-sm">{option.label}</span>
+                    <span className="text-[10px] sm:text-xs md:text-sm">{option.label}</span>
                   </label>
                 ))}
               </CardContent>
             </Card>
             <Card className="border-border/50">
-              <CardContent className="pt-6 space-y-3">
-                <h3 className="font-semibold mb-4">Filter Gender</h3>
+              <CardContent className="pt-4 sm:pt-5 md:pt-6 space-y-2 sm:space-y-3 px-3 sm:px-4 md:px-6">
+                <h3 className="font-semibold mb-2 sm:mb-3 md:mb-4 text-xs sm:text-sm md:text-base">Filter Gender</h3>
                 {[
                   { value: 'all', label: 'Semua' },
                   { value: 'male', label: 'Putra' },
                   { value: 'female', label: 'Putri' },
                   { value: 'mixed', label: 'Campur' },
                 ].map((option) => (
-                  <label key={option.value} className="flex items-center gap-3 cursor-pointer">
+                  <label key={option.value} className="flex items-center gap-2 sm:gap-3 cursor-pointer">
                     <input
                       type="radio"
                       name="gender"
                       value={option.value}
                       checked={genderFilter === option.value}
                       onChange={(e) => setGenderFilter(e.target.value as any)}
-                      className="w-4 h-4"
+                      className="w-3 h-3 sm:w-4 sm:h-4"
                     />
-                    <span className="text-sm">{option.label}</span>
+                    <span className="text-[10px] sm:text-xs md:text-sm">{option.label}</span>
                   </label>
                 ))}
               </CardContent>
@@ -217,8 +207,8 @@ export default function SearchPage() {
           </div>
         </motion.div>
 
-         {/* Results */}
-  <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6" data-testid="search-kos-grid">
+         {/* Results - 2 columns on mobile, 2 on tablet, 2 on desktop in sidebar layout */}
+  <div className="lg:col-span-3 grid grid-cols-2 md:grid-cols-2 gap-3 sm:gap-4 md:gap-6" data-testid="search-kos-grid">
           <div className="col-span-full text-xs text-muted-foreground mb-1">{loading ? 'Memuat…' : `${filteredListings.length} kos cocok filter`}</div>
           {loading && <div className="text-sm text-muted-foreground">Memuat...</div>}
           {!loading && apiError && (
@@ -270,27 +260,18 @@ export default function SearchPage() {
                       target.src = '/images/no-image.png'
                     }}
                   />
-                  <button
-                    onClick={(e) => {
-                      e.preventDefault()
-                      toggleSave(id)
-                    }}
-                    className="absolute top-3 right-3 p-2 bg-white/90 backdrop-blur-sm rounded-full shadow-lg hover:shadow-xl transition-all hover:scale-110"
-                  >
-                    <Heart size={18} className={savedKos.includes(id) ? "fill-red-500 text-red-500" : "text-gray-400"} />
-                  </button>
                 </div>
-                <CardContent className="pt-4 space-y-3 flex-1 flex flex-col">
+                <CardContent className="p-3 sm:p-4 md:pt-4 space-y-2 md:space-y-3 flex-1 flex flex-col">
                   <div className="flex-1">
-                    <h3 className="font-semibold text-lg line-clamp-2 min-h-[3.5rem]">{name}</h3>
-                    <p className="text-sm text-muted-foreground flex items-center gap-1 mt-2 line-clamp-1">
-                      <MapPin size={14} className="flex-shrink-0" />
+                    <h3 className="font-semibold text-sm sm:text-base md:text-lg line-clamp-2 min-h-[2.5rem] sm:min-h-[3rem] md:min-h-[3.5rem]">{name}</h3>
+                    <p className="text-[10px] sm:text-xs md:text-sm text-muted-foreground flex items-center gap-1 mt-1 sm:mt-2 line-clamp-1">
+                      <MapPin size={10} className="flex-shrink-0 sm:w-3 sm:h-3 md:w-3.5 md:h-3.5" />
                       <span className="truncate">{address}</span>
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1 min-h-[1.5rem]">
-                    {facilities.map((f: any, i: number) => (
-                      <span key={`${id}-${f?.id ?? i}`} className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                    {facilities.slice(0, 2).map((f: any, i: number) => (
+                      <span key={`${id}-${f?.id ?? i}`} className="text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
                         {f?.facility || String(f)}
                       </span>
                     ))}
@@ -300,16 +281,16 @@ export default function SearchPage() {
                       </span>
                     )}
                   </div>
-                  <div className="flex items-end justify-between pt-4 border-t border-border mt-auto">
+                  <div className="flex items-end justify-between pt-2 md:pt-4 border-t border-border mt-auto">
                     <div>
-                      <p className="text-xs text-muted-foreground">Harga per bulan</p>
-                      <div className="flex items-center gap-1 text-xl font-bold text-primary whitespace-nowrap">
+                      <p className="text-[10px] sm:text-xs text-muted-foreground">Harga per bulan</p>
+                      <div className="flex items-center gap-1 text-sm sm:text-lg md:text-xl font-bold text-primary whitespace-nowrap">
                         Rp{price.toLocaleString('id-ID')}
                       </div>
                     </div>
                     <Link href={`/kos/${id}`}>
-                      <Button size="sm" className="gap-1 flex-shrink-0">
-                        <ChevronRight size={14} />
+                      <Button size="sm" className="gap-1 flex-shrink-0 h-7 sm:h-8 md:h-9 px-2 sm:px-3">
+                        <ChevronRight size={12} className="sm:w-3.5 sm:h-3.5" />
                       </Button>
                     </Link>
                   </div>
