@@ -1,10 +1,10 @@
 "use client"
 
-import { motion } from "framer-motion"
+import { motion, useScroll, useSpring } from "framer-motion"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { SearchIcon, MapPin, DollarSign, Heart, Star, ChevronRight } from "lucide-react"
+import { SearchIcon, MapPin, Heart, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import { KosApi } from "@/lib/api"
 import type { KosItem, FacilityItem } from "@/lib/api/types"
@@ -27,7 +27,14 @@ const item = {
 }
 
 export default function SearchPage() {
-  const { user } = useAuth()
+  const { user, toggleSaved } = useAuth()
+  const { scrollYProgress } = useScroll()
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 100,
+    damping: 30,
+    restDelta: 0.001
+  })
+  
   const [searchTerm, setSearchTerm] = useState("")
   const [priceFilter, setPriceFilter] = useState("all")
   const [savedKos, setSavedKos] = useState<number[]>([])
@@ -36,12 +43,17 @@ export default function SearchPage() {
   const [loading, setLoading] = useState(false)
   const [imageMap, setImageMap] = useState<Record<number, string>>({})
   const [facilityMap, setFacilityMap] = useState<Record<number, FacilityItem[]>>({})
+  const [apiError, setApiError] = useState<string | null>(null)
 
   useEffect(() => {
     const load = async () => {
       setLoading(true)
       try {
-        const { data } = await KosApi.listKos()
+        console.log('[Search] Calling KosApi.listKos()...')
+        const resp = await KosApi.listKos()
+        console.log('[Search] Response:', resp)
+        const data = resp?.data || []
+        console.log('[Search] Extracted data:', data, 'length:', data?.length)
         setListings(data || [])
         const base = process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:3000'
         const toUrl = (u?: string) => (u && !u.startsWith('http') ? `${base}${u}` : (u || ''))
@@ -80,9 +92,12 @@ export default function SearchPage() {
         }
         setImageMap(preMap)
         setFacilityMap(preFacilities)
+        console.log('[Search] Load complete. Listings:', data.length, 'imageMap:', Object.keys(preMap).length)
+        setApiError(null)
       } catch (e: any) {
-        console.error('Gagal memuat kos:', e?.message || e)
+        console.error('[Search] ERROR loading kos:', e?.message || e, 'Stack:', e?.stack)
         setListings([])
+        setApiError(e?.message || 'Terjadi kesalahan saat memuat data kos')
       } finally {
         setLoading(false)
       }
@@ -90,32 +105,48 @@ export default function SearchPage() {
     load()
   }, [])
 
+  useEffect(() => {
+    setSavedKos(user?.savedKos || [])
+  }, [user?.savedKos])
+
   const filteredListings = (Array.isArray(listings) ? listings : []).filter((kos) => {
     const k: any = kos as any
     const nameStr = (k?.name || k?.title || k?.nama || '').toString().toLowerCase()
     const addrStr = (k?.address || k?.location || k?.alamat || '').toString().toLowerCase()
     const matchesSearch = nameStr.includes(searchTerm.toLowerCase()) || addrStr.includes(searchTerm.toLowerCase())
 
-  if (priceFilter === "under1") return matchesSearch && kos.price_per_month < 1000000
-  if (priceFilter === "1to2") return matchesSearch && kos.price_per_month >= 1000000 && kos.price_per_month < 2000000
-  if (priceFilter === "over2") return matchesSearch && kos.price_per_month >= 2000000
+    // Price filter
+    const price = Number(kos.price_per_month || 0)
+    let matchesPrice = true
+    if (priceFilter === 'under1') matchesPrice = price < 1_000_000
+    else if (priceFilter === '1to2') matchesPrice = price >= 1_000_000 && price < 2_000_000
+    else if (priceFilter === 'over2') matchesPrice = price >= 2_000_000
 
-  const backendGender = (k?.gender || '').toString().toLowerCase() // 'MALE' | 'FEMALE' | 'ALL'
-  const mappedGender = backendGender === 'all' ? 'mixed' : backendGender === 'male' ? 'male' : backendGender === 'female' ? 'female' : 'mixed'
-  const matchesGender = genderFilter === 'all' || mappedGender === genderFilter
+    // Gender filter (backend uses MALE/FEMALE/ALL)
+    const backendGender = (k?.gender || '').toString().toLowerCase()
+    const mappedGender = backendGender === 'all' ? 'mixed' : backendGender === 'male' ? 'male' : backendGender === 'female' ? 'female' : 'mixed'
+    const matchesGender = genderFilter === 'all' || mappedGender === genderFilter
 
-    return matchesSearch && matchesGender
+    return matchesSearch && matchesPrice && matchesGender
   })
 
   const toggleSave = (id: number) => {
+    toggleSaved(id)
     setSavedKos((prev) => (prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id]))
   }
 
   return (
-    <motion.div initial="hidden" animate="show" variants={container} className="space-y-8 py-8">
-      {/* Search Header */}
-      <motion.div variants={item} className="space-y-6">
-        <h1 className="text-3xl font-bold">Cari Kos</h1>
+    <>
+      {/* Smooth Scroll Progress Bar */}
+      <motion.div
+        className="fixed top-0 left-0 right-0 h-1 bg-primary/50 origin-left z-50"
+        style={{ scaleX }}
+      />
+      
+      <motion.div initial="hidden" animate="show" variants={container} className="space-y-8 py-8">
+        {/* Search Header */}
+        <motion.div variants={item} className="space-y-6">
+          <h1 className="text-3xl font-bold">Cari Kos</h1>
 
         {/* Search Bar */}
         <div className="flex flex-col md:flex-row gap-3">
@@ -186,90 +217,109 @@ export default function SearchPage() {
           </div>
         </motion.div>
 
-        {/* Results */}
-        <motion.div variants={container} className="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6">
+         {/* Results */}
+  <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6" data-testid="search-kos-grid">
           <div className="col-span-full text-xs text-muted-foreground mb-1">{loading ? 'Memuat…' : `${filteredListings.length} kos cocok filter`}</div>
           {loading && <div className="text-sm text-muted-foreground">Memuat...</div>}
-          {!loading && (filteredListings.length === 0) && (
-            <div className="text-sm text-muted-foreground p-6 border border-border/50 rounded-xl">
-              Tidak ada kos yang cocok.
-              <div className="mt-2 text-xs">Pastikan backend berjalan di <span className="font-mono">{process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:3000'}</span> dan endpoint <span className="font-mono">/kos</span> mengembalikan JSON.</div>
+          {!loading && apiError && (
+            <div className="col-span-full p-6 border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 rounded-xl text-sm text-red-700 dark:text-red-300">
+              <strong className="font-semibold">Error memuat data:</strong> {apiError}
+              <div className="mt-2 text-xs">Pastikan backend berjalan dan dapat diakses. Periksa console browser untuk detail lengkap.</div>
             </div>
           )}
-          {!loading && filteredListings.map((kos, idx) => {
-            const k: any = kos as any
-            const displayName = k?.name || k?.title || k?.nama || `Kos ${k?.id ?? idx+1}`
-            const displayAddress = k?.address || k?.location || k?.alamat || 'Alamat tidak tersedia'
-            const price = k?.price_per_month ?? k?.price ?? k?.harga ?? 0
-            const facilities = (facilityMap[k?.id] || k?.facilities || []).slice(0, 3)
-            const desc = k?.description || k?.deskripsi || ''
-            const gender = (k?.gender || '').toString().toUpperCase()
+          {!loading && !apiError && (filteredListings.length === 0) && (
+            <div className="col-span-full text-sm text-muted-foreground p-6 border border-border/50 rounded-xl">
+              Tidak ada kos yang cocok dengan filter Anda.
+              <div className="mt-2 text-xs">Coba ubah filter harga atau gender untuk melihat lebih banyak hasil.</div>
+            </div>
+          )}
+          {!loading && filteredListings.map((raw, idx) => {
+            const k: any = raw || {}
+            const id = k.id ?? idx
+            const name = k.name || k.title || k.nama || `Kos ${id}`
+            const address = k.address || k.location || k.alamat || 'Alamat tidak tersedia'
+            
+            // Parse price properly - backend sends string like "Rp800.000"
+            let price = 0
+            const rawPrice = k.price_per_month ?? k.price ?? k.harga
+            if (typeof rawPrice === 'string') {
+              price = parseInt(rawPrice.replace(/[^0-9]/g, ''), 10) || 0
+            } else {
+              price = Number(rawPrice) || 0
+            }
+            
+            // Get image with proper fallback
+            let image = '/images/no-image.png'
+            if (imageMap[id]) {
+              image = imageMap[id]
+            } else if (k.images && Array.isArray(k.images) && k.images.length > 0) {
+              image = k.images[0].url || k.images[0].file || '/images/no-image.png'
+            }
+            
+            const facilities = (facilityMap[id] || k.facilities || []).slice(0,3)
+            
             return (
-              <motion.div key={k?.id || idx} variants={item}>
-                <Card className="overflow-hidden hover:shadow-lg transition-shadow h-full flex flex-col">
-                  <div className="relative aspect-video min-h-[180px] overflow-hidden bg-muted">
-                    <img
-                      src={imageMap[k?.id] || "/placeholder.svg"}
-                      alt={displayName}
-                      className="w-full h-full object-cover"
-                    />
-                    <button
-                      onClick={() => toggleSave(k?.id)}
-                      className="absolute top-3 right-3 p-2 bg-white rounded-full shadow hover:shadow-lg transition"
-                    >
-                      <Heart
-                        size={18}
-                        className={savedKos.includes(k?.id) ? "fill-red-500 text-red-500" : "text-gray-400"}
-                      />
-                    </button>
+              <Card key={id} className="overflow-hidden hover:shadow-xl transition-all duration-300 h-full flex flex-col">
+                <div className="relative aspect-video bg-muted overflow-hidden">
+                  <img 
+                    src={image} 
+                    alt={name} 
+                    className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                    onError={(e) => {
+                      const target = e.target as HTMLImageElement
+                      target.src = '/images/no-image.png'
+                    }}
+                  />
+                  <button
+                    onClick={(e) => {
+                      e.preventDefault()
+                      toggleSave(id)
+                    }}
+                    className="absolute top-3 right-3 p-2 bg-white/90 backdrop-blur-sm rounded-full shadow-lg hover:shadow-xl transition-all hover:scale-110"
+                  >
+                    <Heart size={18} className={savedKos.includes(id) ? "fill-red-500 text-red-500" : "text-gray-400"} />
+                  </button>
+                </div>
+                <CardContent className="pt-4 space-y-3 flex-1 flex flex-col">
+                  <div className="flex-1">
+                    <h3 className="font-semibold text-lg line-clamp-2 min-h-[3.5rem]">{name}</h3>
+                    <p className="text-sm text-muted-foreground flex items-center gap-1 mt-2 line-clamp-1">
+                      <MapPin size={14} className="flex-shrink-0" />
+                      <span className="truncate">{address}</span>
+                    </p>
                   </div>
-                  <CardContent className="pt-4 space-y-3 flex-1 flex flex-col">
+                  <div className="flex flex-wrap gap-1 min-h-[1.5rem]">
+                    {facilities.map((f: any, i: number) => (
+                      <span key={`${id}-${f?.id ?? i}`} className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                        {f?.facility || String(f)}
+                      </span>
+                    ))}
+                    {facilities.length === 0 && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground opacity-50">
+                        Tidak ada fasilitas
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-end justify-between pt-4 border-t border-border mt-auto">
                     <div>
-                      <h3 className="font-semibold text-lg line-clamp-2">{displayName}</h3>
-                      <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
-                        <MapPin size={14} />
-                        {displayAddress}
-                      </p>
-                      {desc && (
-                        <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{desc}</p>
-                      )}
-                      {gender && (
-                        <span className="inline-block mt-2 text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                          {gender === 'MALE' ? 'Putra' : gender === 'FEMALE' ? 'Putri' : 'Campur'}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1 mt-2">
-                      {facilities.map((f: any) => (
-                        <span key={`${k?.id ?? idx}-${f?.id ?? f}`} className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                          {f?.facility || String(f)}
-                        </span>
-                      ))}
-                      {facilities.length === 0 && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground opacity-50">Tidak ada fasilitas</span>
-                      )}
-                    </div>
-                    <div className="flex items-end justify-between pt-4 border-t border-border mt-auto">
-                      <div>
-                        <p className="text-xs text-muted-foreground">Harga per bulan</p>
-                        <div className="flex items-center gap-1 text-xl font-bold text-primary">
-                          <DollarSign size={16} />
-                          {(Number(price) / 1000000).toFixed(1)}J
-                        </div>
+                      <p className="text-xs text-muted-foreground">Harga per bulan</p>
+                      <div className="flex items-center gap-1 text-xl font-bold text-primary whitespace-nowrap">
+                        Rp{price.toLocaleString('id-ID')}
                       </div>
-                      <Link href={`/kos/${k?.id ?? ''}`}>
-                        <Button size="sm" className="gap-1">
-                          <ChevronRight size={14} />
-                        </Button>
-                      </Link>
                     </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
+                    <Link href={`/kos/${id}`}>
+                      <Button size="sm" className="gap-1 flex-shrink-0">
+                        <ChevronRight size={14} />
+                      </Button>
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
             )
           })}
-        </motion.div>
+        </div>
       </div>
-    </motion.div>
+      </motion.div>
+    </>
   )
 }

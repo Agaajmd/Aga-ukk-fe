@@ -32,9 +32,17 @@ export default function AdminReviewsPage() {
   const loadComments = async () => {
     setLoading(true)
     try {
-      if (!listingFilter) { setItems([]); return }
+      if (!listingFilter) { 
+        setItems([])
+        return 
+      }
       const { data } = await ReviewApi.listReviews(Number(listingFilter))
-      setItems(data || [])
+      const reviews = Array.isArray(data) ? data : []
+      setItems(reviews)
+    } catch (error) {
+      console.error('[AdminReviews] Error loading reviews:', error)
+      toast.error('Gagal memuat review')
+      setItems([])
     } finally {
       setLoading(false)
     }
@@ -45,14 +53,18 @@ export default function AdminReviewsPage() {
 
   const submitReply = async (parent: CommentEntry) => {
     const content = replyMap[parent.id]
-    if (!content?.trim()) return
+    if (!content?.trim()) {
+      toast.error('Balasan tidak boleh kosong')
+      return
+    }
     try {
       await ReviewApi.replyReview(parent.id, content)
-      toast.success('Berhasil', 'Balasan terkirim')
+      toast.success('Balasan berhasil dikirim')
       setReplyMap(prev => ({ ...prev, [parent.id]: '' }))
       loadComments()
-    } catch (e) {
-      toast.error('Gagal', 'Gagal mengirim balasan')
+    } catch (e: any) {
+      console.error('[AdminReviews] Error replying:', e)
+      toast.error(e?.message || 'Gagal mengirim balasan')
     }
   }
 

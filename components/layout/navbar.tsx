@@ -26,6 +26,7 @@ export function Navbar() {
   const pathname = usePathname()
   const toast = useToast()
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
+  const role = user?.role
 
   useEffect(() => {
     const handleScroll = () => {
@@ -54,12 +55,9 @@ export function Navbar() {
       >
         <motion.div
           className={clsx(
-            "h-16 px-8 md:px-12 flex items-center justify-between border border-border backdrop-blur-md",
-            isScrolled ? "bg-card rounded-full" : "bg-transparent rounded-none"
+            "h-16 px-8 md:px-12 flex items-center justify-between border border-border backdrop-blur-md transition-colors duration-300",
+            isScrolled ? "bg-card/80 rounded-full" : "bg-transparent rounded-none"
           )}
-          animate={{
-            backgroundColor: isScrolled ? "rgba(var(--card) / 0.95)" : "rgb(var(--background))",
-          }}
         >
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2 font-bold text-lg">
@@ -72,24 +70,28 @@ export function Navbar() {
           {/* Desktop Menu */}
           <div className="flex items-center gap-8">
             <div className="flex items-center gap-6">
-              <Link
-                href="/"
-                className={clsx(
-                  "text-sm transition-colors duration-200",
-                  pathname === "/" ? "text-primary underline underline-offset-4" : "text-foreground hover:text-primary"
-                )}
-              >
-                Home
-              </Link>
-              <Link
-                href="/search"
-                className={clsx(
-                  "text-sm transition-colors duration-200",
-                  pathname.startsWith("/search") ? "text-primary underline underline-offset-4" : "text-foreground hover:text-primary"
-                )}
-              >
-                Cari Kos
-              </Link>
+              {user?.role !== "OWNER" && (
+                <>
+                  <Link
+                    href="/"
+                    className={clsx(
+                      "text-sm transition-colors duration-200",
+                      pathname === "/" ? "text-primary underline underline-offset-4" : "text-foreground hover:text-primary"
+                    )}
+                  >
+                    Home
+                  </Link>
+                  <Link
+                    href="/search"
+                    className={clsx(
+                      "text-sm transition-colors duration-200",
+                      pathname.startsWith("/search") ? "text-primary underline underline-offset-4" : "text-foreground hover:text-primary"
+                    )}
+                  >
+                    Cari Kos
+                  </Link>
+                </>
+              )}
               {(user?.role === "OWNER") && (
                 <div className="flex items-center gap-4">
                   <Link
@@ -149,14 +151,13 @@ export function Navbar() {
       <motion.nav
         className={clsx(
           "fixed top-0 left-0 right-0 z-40 md:hidden h-16 flex items-center justify-between backdrop-blur-md",
-          isScrolled ? "px-5" : "px-4"
+          isScrolled ? "px-5 bg-card/80" : "px-4 bg-transparent"
         )}
         animate={{
           top: isScrolled ? 16 : 0,
           left: isScrolled ? 12 : 0,
           right: isScrolled ? 12 : 0,
           borderRadius: isScrolled ? 24 : 0,
-          backgroundColor: isScrolled ? "rgba(var(--card) / 0.92)" : "rgba(var(--background) / 1)",
           boxShadow: isScrolled ? "0 8px 24px -4px rgba(0,0,0,0.15)" : "0 0 0 0 rgba(0,0,0,0)"
         }}
         transition={{ duration: 0.3 }}
@@ -192,29 +193,33 @@ export function Navbar() {
                 <div className="w-12 h-1 bg-muted rounded-full" />
               </div>
 
-              <Link
-                href="/"
-                className={clsx(
-                  "flex items-center gap-3 p-3 rounded-lg hover:bg-muted transition",
-                  pathname === "/" && "bg-muted"
-                )}
-                onClick={() => setIsMobileMenuOpen(false)}
-              >
-                <Home size={20} className="text-primary" />
-                <span className="font-medium">Home</span>
-              </Link>
+              {user?.role !== "OWNER" && (
+                <>
+                  <Link
+                    href="/"
+                    className={clsx(
+                      "flex items-center gap-3 p-3 rounded-lg hover:bg-muted transition",
+                      pathname === "/" && "bg-muted"
+                    )}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                  >
+                    <Home size={20} className="text-primary" />
+                    <span className="font-medium">Home</span>
+                  </Link>
 
-              <Link
-                href="/search"
-                className={clsx(
-                  "flex items-center gap-3 p-3 rounded-lg hover:bg-muted transition",
-                  pathname.startsWith("/search") && "bg-muted"
-                )}
-                onClick={() => setIsMobileMenuOpen(false)}
-              >
-                <Compass size={20} className="text-primary" />
-                <span className="font-medium">Cari Kos</span>
-              </Link>
+                  <Link
+                    href="/search"
+                    className={clsx(
+                      "flex items-center gap-3 p-3 rounded-lg hover:bg-muted transition",
+                      pathname.startsWith("/search") && "bg-muted"
+                    )}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                  >
+                    <Compass size={20} className="text-primary" />
+                    <span className="font-medium">Cari Kos</span>
+                  </Link>
+                </>
+              )}
 
               {(user?.role === "OWNER") && (
                 <>
@@ -243,7 +248,7 @@ export function Navbar() {
               {user ? (
                 <>
                   <Link
-                    href="/profile"
+                    href={role === "OWNER" ? "/admin/profile" : "/profile"}
                     className="flex items-center gap-3 p-3 rounded-lg hover:bg-muted transition"
                     onClick={() => setIsMobileMenuOpen(false)}
                   >
@@ -270,9 +275,11 @@ export function Navbar() {
                         <AlertDialogCancel>Batal</AlertDialogCancel>
                         <AlertDialogAction
                           onClick={() => {
-                            logout()
                             setIsMobileMenuOpen(false)
-                            toast.success('Berhasil', 'Anda telah logout')
+                            toast.success('Logout berhasil', 'Anda akan diarahkan ke halaman utama')
+                            setTimeout(() => {
+                              logout()
+                            }, 1000)
                           }}
                         >
                           Logout
@@ -302,6 +309,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 
 function UserMenu({
   avatar,
@@ -320,18 +328,19 @@ function UserMenu({
     <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-2 rounded-full border border-border p-0.5 hover:shadow focus:outline-none">
-          <img
-            src={avatar || "/placeholder.svg?height=36&width=36&query=avatar"}
-            alt={name}
-            className="w-9 h-9 rounded-full"
-          />
+        <button className="flex items-center gap-2 rounded-full border border-border hover:shadow focus:outline-none">
+          <Avatar className="w-9 h-9">
+            <AvatarImage src={avatar} alt={name} />
+            <AvatarFallback className="text-sm font-bold bg-primary/10 text-primary">
+              {name ? name.charAt(0).toUpperCase() : <User className="w-4 h-4" />}
+            </AvatarFallback>
+          </Avatar>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="rounded-2xl">
   <DropdownMenuLabel className="text-xs">{role === 'OWNER' ? 'Masuk sebagai Owner' : 'Masuk sebagai Society'}</DropdownMenuLabel>
         <DropdownMenuSeparator />
-  <Link href={role === "OWNER" ? "/admin" : "/profile"}>
+  <Link href={role === "OWNER" ? "/admin/profile" : "/profile"}>
           <DropdownMenuItem>Profile</DropdownMenuItem>
         </Link>
   {(role === "OWNER") && (
@@ -357,8 +366,10 @@ function UserMenu({
           <AlertDialogCancel>Batal</AlertDialogCancel>
           <AlertDialogAction
             onClick={() => {
-              onLogout()
-              toast.success('Berhasil', 'Anda telah logout')
+              toast.success('Logout berhasil', 'Anda akan diarahkan ke halaman utama')
+              setTimeout(() => {
+                onLogout()
+              }, 1000)
             }}
           >
             Logout

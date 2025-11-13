@@ -1,13 +1,14 @@
 "use client"
 
-import { motion } from "framer-motion"
+import { motion, useScroll, useSpring } from "framer-motion"
 import { Search, MapPin, Home, Star, ChevronRight, Zap } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { KosApi } from "@/lib/api"
+import { KosApi, ReviewApi } from "@/lib/api"
+// Kos card direset sesuai permintaan: implementasi ulang sederhana
 import type { KosItem, KosImage, FacilityItem } from "@/lib/api/types"
 import { useAuth } from "@/lib/context/auth-context"
 
@@ -28,34 +29,44 @@ const item = {
 
 export default function HomePage() {
   const { user } = useAuth()
+  const { scrollYProgress } = useScroll()
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 100,
+    damping: 30,
+    restDelta: 0.001
+  })
+  
   const [listings, setListings] = useState<KosItem[]>([])
   const [imageMap, setImageMap] = useState<Record<number, string>>({})
   const [facilityMap, setFacilityMap] = useState<Record<number, FacilityItem[]>>({})
   const [loading, setLoading] = useState(false)
+  const [apiError, setApiError] = useState<string | null>(null)
+  const [reviews, setReviews] = useState<any[]>([])
+  const [loadingReviews, setLoadingReviews] = useState(false)
+
+  // Reset body opacity on mount (after logout redirect)
+  useEffect(() => {
+    document.body.style.opacity = '1'
+    document.body.style.transition = 'opacity 0.5s ease-in'
+  }, [])
 
   useEffect(() => {
     const load = async () => {
       setLoading(true)
+      setApiError('')
       try {
+        console.log('[Home] Starting KosApi.listKos() call...')
         let resp = await KosApi.listKos()
+        console.log('[Home] Raw response from listKos:', resp)
         let data = resp?.data || []
-        // Fallback: some deployments only expose /kos/filter with ALL
-        if (!Array.isArray(data) || data.length === 0) {
-          try {
-            const alt = await KosApi.filterKos('ALL' as any)
-            if (Array.isArray(alt?.data) && alt.data.length > 0) data = alt.data
-          } catch {}
-        }
+        console.log('[Home] Extracted data array:', data, 'isArray:', Array.isArray(data), 'length:', data?.length)
 
         setListings(data)
-        console.log('[Home] jumlah kos:', data.length, 'contoh item pertama:', data[0])
+        console.log('[Home] Final listings set:', data.length, 'items. Sample:', data[0])
 
         const base = process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:3000'
-        const toUrl = (u?: string) => {
-          if (!u) return ''
-          const absolute = u.startsWith('http') ? u : `${base}${u.startsWith('/') ? '' : '/'}${u}`
-          try { return encodeURI(absolute) } catch { return absolute }
-        }
+        // FIXED: Use same simple logic as search page - don't use encodeURI
+        const toUrl = (u?: string) => (u && !u.startsWith('http') ? `${base}${u}` : (u || ''))
 
         // Prefill from included images/facilities if present
         const preMap: Record<number, string> = {}
@@ -96,21 +107,73 @@ export default function HomePage() {
         }
         setImageMap(preMap)
         setFacilityMap(preFacilities)
+        console.log('[Home] imageMap:', preMap)
         console.log('[Home] imageMap keys:', Object.keys(preMap), 'facilityMap keys:', Object.keys(preFacilities))
+        console.log('[Home] Load complete. Listings:', data.length, 'imageMap size:', Object.keys(preMap).length)
+        setApiError(null)
       } catch (e: any) {
-        console.error('[Home] Gagal memuat kos:', e?.message || e)
+        console.error('[Home] ERROR during load:', e?.message || e, 'Stack:', e?.stack)
         setListings([])
+        setApiError(e?.message || 'Terjadi kesalahan saat memuat data kos')
       } finally {
         setLoading(false)
+        console.log('[Home] Loading finished. Final listings:', listings.length)
       }
     }
     load()
   }, [])
 
+  // Load reviews from multiple kos
+  useEffect(() => {
+    const loadReviews = async () => {
+      if (listings.length === 0) return
+      setLoadingReviews(true)
+      try {
+        console.log('[Home] Loading reviews from kos listings...')
+        const allReviews: any[] = []
+        
+        // Get reviews from first 5 kos
+        const kosToFetch = listings.slice(0, 5)
+        await Promise.all(kosToFetch.map(async (kos) => {
+          try {
+            const { data } = await ReviewApi.listReviews(kos.id)
+            if (data && data.length > 0) {
+              // Add kos info to each review
+              data.forEach((review: any) => {
+                allReviews.push({
+                  ...review,
+                  kosName: kos.name,
+                  kosId: kos.id
+                })
+              })
+            }
+          } catch (error) {
+            console.warn(`[Home] Failed to fetch reviews for kos ${kos.id}:`, error)
+          }
+        }))
+        
+        console.log('[Home] Total reviews loaded:', allReviews.length)
+        setReviews(allReviews.slice(0, 10)) // Show max 10 reviews
+      } catch (error) {
+        console.error('[Home] Error loading reviews:', error)
+      } finally {
+        setLoadingReviews(false)
+      }
+    }
+    loadReviews()
+  }, [listings])
+
   return (
-    <motion.div initial="hidden" animate="show" variants={container} className="space-y-12 py-12">
-      {/* Hero Section */}
-      <motion.section variants={item} className="space-y-6 py-8 md:py-16">
+    <>
+      {/* Smooth Scroll Progress Bar */}
+      <motion.div
+        className="fixed top-0 left-0 right-0 h-1 bg-primary/50 origin-left z-50"
+        style={{ scaleX }}
+      />
+      
+      <motion.div initial="hidden" animate="show" variants={container} className="space-y-12 py-12">
+        {/* Hero Section */}
+        <motion.section variants={item} className="space-y-6 py-8 md:py-16">
         <div className="space-y-4">
           <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary/10 rounded-full">
             <Zap size={16} className="text-primary" />
@@ -144,18 +207,51 @@ export default function HomePage() {
 
         {/* Quick Stats */}
         <motion.div variants={item} className="grid grid-cols-3 gap-4 mt-10">
-          {[
-            { label: "Total Kos", value: "1,234+" },
-            { label: "Kota", value: "15+" },
-            { label: "User Puas", value: "50K+" },
-          ].map((stat) => (
-            <Card key={stat.label} className="border-border/50 hover:shadow-md transition-shadow">
+          <motion.div whileHover={{ scale: 1.05, y: -5 }} transition={{ type: "spring", stiffness: 300 }}>
+            <Card className="border-border/50 hover:border-primary/50 hover:shadow-lg transition-all duration-300">
               <CardContent className="pt-6 text-center">
-                <div className="text-2xl md:text-3xl font-bold text-primary">{stat.value}</div>
-                <p className="text-xs md:text-sm text-muted-foreground mt-2">{stat.label}</p>
+                <motion.div 
+                  className="text-2xl md:text-3xl font-bold text-primary"
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: "spring", delay: 0.3 }}
+                >
+                  {listings.length}
+                </motion.div>
+                <p className="text-xs md:text-sm text-muted-foreground mt-2">Total Kos</p>
               </CardContent>
             </Card>
-          ))}
+          </motion.div>
+          <motion.div whileHover={{ scale: 1.05, y: -5 }} transition={{ type: "spring", stiffness: 300 }}>
+            <Card className="border-border/50 hover:border-primary/50 hover:shadow-lg transition-all duration-300">
+              <CardContent className="pt-6 text-center">
+                <motion.div 
+                  className="text-2xl md:text-3xl font-bold text-primary"
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: "spring", delay: 0.4 }}
+                >
+                  {new Set(listings.map(k => k.address?.split(',')[1]?.trim() || k.address)).size}
+                </motion.div>
+              <p className="text-xs md:text-sm text-muted-foreground mt-2">Lokasi</p>
+            </CardContent>
+          </Card>
+          </motion.div>
+          <motion.div whileHover={{ scale: 1.05, y: -5 }} transition={{ type: "spring", stiffness: 300 }}>
+            <Card className="border-border/50 hover:border-primary/50 hover:shadow-lg transition-all duration-300">
+              <CardContent className="pt-6 text-center">
+                <motion.div 
+                  className="text-2xl md:text-3xl font-bold text-primary"
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: "spring", delay: 0.5 }}
+                >
+                  {listings.filter(k => (k as any).available_rooms > 0).length}
+                </motion.div>
+                <p className="text-xs md:text-sm text-muted-foreground mt-2">Tersedia</p>
+              </CardContent>
+            </Card>
+          </motion.div>
         </motion.div>
       </motion.section>
 
@@ -174,72 +270,172 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="text-xs text-muted-foreground">{loading ? 'Memuat…' : `${listings?.length || 0} kos ditemukan`}</div>
+        <div className="text-xs text-muted-foreground">
+          {loading ? 'Memuat…' : `${listings?.length || 0} kos ditemukan`}
+        </div>
 
-        {!loading && (listings?.length ?? 0) === 0 && (
-          <div className="p-6 border border-border/50 rounded-xl text-center text-sm text-muted-foreground">
-            Tidak ada data kos yang dapat ditampilkan.
-            <div className="mt-2 text-xs">Pastikan backend berjalan di <span className="font-mono">{process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:3000'}</span> dan endpoint <span className="font-mono">/kos</span> merespons JSON.</div>
+        {!loading && apiError && (
+          <div className="p-6 border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 rounded-xl text-sm text-red-700 dark:text-red-300">
+            <strong className="font-semibold">Error memuat data:</strong> {apiError}
+            <div className="mt-2 text-xs">Pastikan backend berjalan dan dapat diakses.</div>
           </div>
         )}
-        <motion.div variants={container} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {(listings || []).slice(0, 6).map((kos, idx) => {
-            const k: any = kos as any
-            const facilities = (facilityMap[k?.id] || k?.facilities || []).slice(0, 2)
-            const displayName = k?.name || k?.title || k?.nama || `Kos ${k?.id ?? idx+1}`
-            const displayAddress = k?.address || k?.location || k?.alamat || 'Alamat tidak tersedia'
-            const price = k?.price_per_month ?? k?.price ?? k?.harga ?? 0
-            const desc = k?.description || k?.deskripsi || ''
-            const gender = (k?.gender || '').toString().toUpperCase()
+
+        {!loading && !apiError && (listings?.length ?? 0) === 0 && (
+          <div className="p-6 border border-border/50 rounded-xl text-center text-sm text-muted-foreground">
+            Tidak ada data kos yang dapat ditampilkan.
+          </div>
+        )}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" data-testid="home-kos-grid">
+          {(listings || []).slice(0, 6).map((raw, idx) => {
+            const k: any = raw || {}
+            const id = k.id ?? idx
+            const name = k.name || k.title || k.nama || `Kos ${id}`
+            const address = k.address || k.location || k.alamat || 'Alamat tidak tersedia'
+            
+            // Parse price properly - backend sends string like "Rp800.000"
+            let price = 0
+            const rawPrice = k.price_per_month ?? k.price ?? k.harga
+            if (typeof rawPrice === 'string') {
+              price = parseInt(rawPrice.replace(/[^0-9]/g, ''), 10) || 0
+            } else {
+              price = Number(rawPrice) || 0
+            }
+            
+            // Get image with proper fallback - SAME AS SEARCH PAGE
+            let image = '/images/no-image.png'
+            if (imageMap[id]) {
+              image = imageMap[id]
+              console.log(`[Home] Kos ${id} (${name}): Using imageMap = ${image}`)
+            } else if (k.images && Array.isArray(k.images) && k.images.length > 0) {
+              image = k.images[0].url || k.images[0].file || '/images/no-image.png'
+              console.log(`[Home] Kos ${id} (${name}): Using k.images = ${image}`)
+            } else {
+              console.log(`[Home] Kos ${id} (${name}): No image, using fallback`)
+            }
+            
+            const facilities = (facilityMap[id] || k.facilities || []).slice(0,2)
+            
             return (
-              <motion.div key={k?.id || idx} variants={item}>
-                <Link href={`/kos/${k?.id ?? ''}`}>
-                  <Card className="overflow-hidden hover:shadow-xl transition-all duration-300 cursor-pointer h-full hover:border-primary/50">
-                    <div className="relative aspect-video min-h-[180px] overflow-hidden bg-muted">
-                      <img src={imageMap[k?.id] || "/placeholder.svg"} alt={displayName} className="w-full h-full object-cover" />
+              <Link key={id} href={`/kos/${id}`} className="block group">
+                <Card className="overflow-hidden h-full transition-all duration-300 group-hover:shadow-xl flex flex-col">
+                  <div className="relative aspect-video bg-muted overflow-hidden">
+                    <img 
+                      src={image} 
+                      alt={name} 
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      onError={(e) => {
+                        const target = e.target as HTMLImageElement
+                        console.error(`[Home] Image load error for kos ${id}: ${image}`)
+                        target.src = '/images/no-image.png'
+                      }}
+                      onLoad={() => {
+                        console.log(`[Home] Image loaded successfully for kos ${id}: ${image}`)
+                      }}
+                    />
+                  </div>
+                  <CardContent className="pt-5 space-y-3 flex-1 flex flex-col">
+                    <div className="flex-1">
+                      <h3 className="font-semibold text-lg line-clamp-2 group-hover:text-primary transition-colors min-h-[3.5rem]">
+                        {name}
+                      </h3>
+                      <p className="text-xs text-muted-foreground flex items-center gap-1 mt-2 line-clamp-1">
+                        <MapPin size={12} className="flex-shrink-0" />
+                        <span className="truncate">{address}</span>
+                      </p>
                     </div>
-                    <CardContent className="pt-5 space-y-3">
-                      <div>
-                        <h3 className="font-semibold text-lg line-clamp-2">{displayName}</h3>
-                        <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
-                          <MapPin size={14} />
-                          {displayAddress}
-                        </p>
-                        {desc && (
-                          <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{desc}</p>
-                        )}
-                        {gender && (
-                          <span className="inline-block mt-2 text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                            {gender === 'MALE' ? 'Putra' : gender === 'FEMALE' ? 'Putri' : 'Campur'}
-                          </span>
-                        )}
+                    <div className="flex flex-wrap gap-1 min-h-[1.5rem]">
+                      {facilities.map((f: any, i: number) => (
+                        <span key={`${id}-${f?.id ?? i}`} className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                          {f?.facility || String(f)}
+                        </span>
+                      ))}
+                      {facilities.length === 0 && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground opacity-50">
+                          Tidak ada fasilitas
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between pt-3 border-t border-border mt-auto">
+                      <div className="text-xs">
+                        <span className="block text-muted-foreground">Mulai dari</span>
+                        <span className="text-lg font-bold text-primary whitespace-nowrap">
+                          Rp{price.toLocaleString('id-ID')}
+                        </span>
                       </div>
-                      <div className="flex flex-wrap gap-1 mt-2">
-                        {facilities.map((f: any) => (
-                          <span key={`${k?.id ?? idx}-${f?.id ?? f}`} className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                            {f.facility}
-                          </span>
-                        ))}
-                        {facilities.length === 0 && (
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground opacity-50">Tidak ada fasilitas</span>
-                        )}
-                      </div>
-                      <div className="flex items-end justify-between pt-3 border-t border-border">
-                        <div>
-                          <p className="text-xs text-muted-foreground">Mulai dari</p>
-                          <p className="text-xl font-bold text-primary">Rp{(Number(price) || 0).toLocaleString('id-ID')}</p>
-                        </div>
-                        <Button size="sm" className="gap-1">
-                          <ChevronRight size={14} />
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </Link>
-              </motion.div>
+                      <Button size="sm" variant="outline" className="gap-1 flex-shrink-0">
+                        <ChevronRight size={14} />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
             )
           })}
-        </motion.div>
+        </div>
+      </motion.section>
+
+      {/* Reviews Slider Section */}
+      <motion.section variants={item} className="space-y-6">
+        <div>
+          <h2 className="text-3xl md:text-4xl font-bold">⭐ Review dari Penghuni</h2>
+          <p className="text-muted-foreground mt-2 text-lg">
+            Dengar pengalaman mereka yang sudah menemukan kos impian
+          </p>
+        </div>
+
+        {loadingReviews && (
+          <div className="text-center py-8 text-muted-foreground">
+            <p>Memuat review...</p>
+          </div>
+        )}
+
+        {!loadingReviews && reviews.length === 0 && (
+          <div className="text-center py-8 text-muted-foreground border border-dashed rounded-xl">
+            <p>Belum ada review tersedia</p>
+          </div>
+        )}
+
+        {!loadingReviews && reviews.length > 0 && (
+          <div className="relative overflow-hidden">
+            <div className="flex gap-6 overflow-x-auto pb-4 snap-x snap-mandatory scrollbar-hide">
+              {reviews.map((review, index) => (
+                <Card 
+                  key={review.id || index} 
+                  className="flex-shrink-0 w-[350px] snap-start border shadow-md hover:shadow-xl transition-shadow"
+                >
+                  <CardContent className="p-6 space-y-4">
+                    <div className="flex items-start gap-4">
+                      <div className="text-4xl">
+                        {review.user?.name?.[0]?.toUpperCase() || '👤'}
+                      </div>
+                      <div className="flex-1">
+                        <h4 className="font-semibold text-lg">{review.user?.name || 'Anonymous'}</h4>
+                        <Link href={`/kos/${review.kosId}`} className="text-sm text-primary hover:underline">
+                          {review.kosName}
+                        </Link>
+                        <div className="flex gap-0.5 mt-2">
+                          {Array.from({ length: review.rating || 5 }).map((_, i) => (
+                            <Star key={i} size={16} className="fill-yellow-500 text-yellow-500" />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                      "{review.comment || review.review || 'Kos yang bagus!'}"
+                    </p>
+                    {review.reply && (
+                      <div className="mt-3 pl-4 border-l-2 border-primary/30">
+                        <p className="text-xs font-semibold text-primary">Balasan Pemilik:</p>
+                        <p className="text-xs text-muted-foreground mt-1">{review.reply}</p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+        )}
       </motion.section>
 
       {/* Features Section */}
@@ -319,6 +515,7 @@ export default function HomePage() {
           </div>
         </motion.section>
       )}
-    </motion.div>
+      </motion.div>
+    </>
   )
 }

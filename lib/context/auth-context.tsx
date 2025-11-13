@@ -27,6 +27,8 @@ interface AuthContextType {
   logout: () => void
   updateUser: (updates: Partial<User>) => void
   loading: boolean
+  toggleSaved: (kosId: number) => void
+  setSaved: (ids: number[]) => void
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -35,6 +37,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
 
+  const storageKey = (uid?: number) => `savedKos:${uid ?? 'guest'}`
+  const loadSaved = (uid?: number): number[] => {
+    try {
+      const raw = localStorage.getItem(storageKey(uid))
+      const arr = raw ? JSON.parse(raw) : []
+      return Array.isArray(arr) ? arr.filter((n) => typeof n === 'number') : []
+    } catch {
+      return []
+    }
+  }
+  const persistSaved = (uid: number | undefined, ids: number[]) => {
+    try { localStorage.setItem(storageKey(uid), JSON.stringify(ids)) } catch {}
+  }
+
   // bootstrap from token
   useEffect(() => {
     (async () => {
@@ -42,7 +58,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!t) { setLoading(false); return }
       try {
         const { user: apiUser } = await AuthApi.me()
-        setUser(mapApiUser(apiUser))
+        const mapped = mapApiUser(apiUser)
+        const saved = loadSaved(mapped.id)
+        setUser({ ...mapped, savedKos: saved })
       } catch {
         clearToken()
       } finally {
@@ -75,7 +93,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
     const mapped = mapApiUser(apiUser)
-    setUser(mapped)
+    const saved = loadSaved(mapped.id)
+    setUser({ ...mapped, savedKos: saved })
     return mapped
   }, [])
 
@@ -93,14 +112,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     clearToken()
     setUser(null)
+    // Smooth redirect to home after logout with small delay
+    if (typeof window !== 'undefined') {
+      // Add smooth transition before redirect
+      document.body.style.opacity = '1'
+      document.body.style.transition = 'opacity 0.3s ease-out'
+      
+      setTimeout(() => {
+        document.body.style.opacity = '0'
+      }, 100)
+      
+      setTimeout(() => {
+        window.location.href = '/'
+      }, 400)
+    }
   }, [])
 
   const updateUser = useCallback((updates: Partial<User>) => {
     setUser((prev) => (prev ? { ...prev, ...updates } : prev))
   }, [])
 
+  const toggleSaved = useCallback((kosId: number) => {
+    setUser((prev) => {
+      if (!prev) return prev
+      const current = prev.savedKos || []
+      const next = current.includes(kosId)
+        ? current.filter((id) => id !== kosId)
+        : [...current, kosId]
+      persistSaved(prev.id, next)
+      return { ...prev, savedKos: next }
+    })
+  }, [])
+
+  const setSaved = useCallback((ids: number[]) => {
+    setUser((prev) => {
+      if (!prev) return prev
+      persistSaved(prev.id, ids)
+      return { ...prev, savedKos: ids }
+    })
+  }, [])
+
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, register, logout, updateUser, loading }}>
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, register, logout, updateUser, loading, toggleSaved, setSaved }}>
       {children}
     </AuthContext.Provider>
   )
@@ -121,7 +174,7 @@ function mapApiUser(api: ApiUser): User {
     email: api.email,
     role: api.role,
     phone: api.phone,
-    avatar: '/placeholder.svg?height=40&width=40',
+    avatar: (api as any).avatar || '/images/default-avatar.png',
   }
 }
 

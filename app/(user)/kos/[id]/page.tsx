@@ -1,470 +1,676 @@
 "use client"
 
-import { motion } from "framer-motion"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { useToast } from "@/components/ui/enhanced-toast"
-import { useParams } from "next/navigation"
-import { KosApi } from "@/lib/api"
-import {
-  MapPin,
-  Phone,
-  Mail,
-  Home,
-  Wifi,
-  Wind,
-  Utensils,
-  ParkingCircle,
-  Shield,
-  ChevronRight,
-  Heart,
-  FileText,
-  ArrowLeft,
-} from "lucide-react"
-import Link from "next/link"
 import { useEffect, useState } from "react"
-import { ReviewApi, BookingApi } from "@/lib/api"
- 
+import { useParams, useRouter } from "next/navigation"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
 import { useAuth } from "@/lib/context/auth-context"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
-import type { KosItem, KosImage, FacilityItem } from "@/lib/api/types"
-
-const container = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1,
-    },
-  },
-}
-
-const item = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0 },
-}
-
+import { useToast } from "@/components/ui/enhanced-toast"
+import { KosApi, BookingApi, ReviewApi } from "@/lib/api"
+import { MapPin, Heart, Home as HomeIcon, Wifi, ChevronLeft, ChevronRight, MessageSquare, Send, User } from "lucide-react"
 import type { ReviewItem } from "@/lib/api/types"
-
-interface CommentEntry extends ReviewItem {}
-
-function Comments({ listingId, userEmail, userName }: { listingId: string; userEmail?: string; userName?: string }) {
-  const [comments, setComments] = useState<CommentEntry[]>([])
-  const [text, setText] = useState("")
-  const [loading, setLoading] = useState(false)
-  const toast = useToast()
-
-  const load = async () => {
-    try {
-      const { data } = await ReviewApi.listReviews(Number(listingId))
-      setComments(data || [])
-    } catch {}
-  }
-
-  useEffect(() => {
-    load()
-  }, [listingId])
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!text.trim()) return
-    try {
-      setLoading(true)
-      await ReviewApi.addReview(Number(listingId), text)
-      toast.success('Berhasil', 'Komentar ditambahkan')
-      setText('')
-      load()
-    } catch (err: any) {
-      toast.error('Gagal', err.message || 'Terjadi kesalahan')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <Card className="border-border/50">
-      <CardHeader>
-        <CardTitle>Komentar Penghuni / Pengguna</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {comments.length === 0 && <div className="text-sm text-muted-foreground">Belum ada komentar.</div>}
-        <div className="space-y-3">
-          {comments.map(c => (
-            <div key={c.id} className="p-3 rounded-lg bg-muted/50">
-              <p className="text-sm leading-relaxed">{c.comment}</p>
-              <div className="flex justify-between mt-2 text-xs text-muted-foreground">
-                <span>User #{c.userId}</span>
-                {c.createdAt && <span>{new Date(c.createdAt).toLocaleString()}</span>}
-              </div>
-              {c.reply && (
-                <div className="mt-2 ml-3 pl-3 border-l text-xs">
-                  <p className="font-medium">Balasan Owner</p>
-                  <p className="mt-1">{c.reply}</p>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-        {userEmail ? (
-          <form onSubmit={submit} className="space-y-2 pt-2">
-            <Textarea
-              placeholder="Tulis komentar Anda tentang kos ini..."
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              rows={3}
-            />
-            <Button type="submit" disabled={loading || !text.trim()} className="w-full">
-              {loading ? 'Mengirim...' : 'Kirim Komentar'}
-            </Button>
-          </form>
-        ) : (
-          <div className="text-xs text-muted-foreground">Login untuk menulis komentar.</div>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
 
 export default function KosDetailPage() {
   const params = useParams()
-  const id = params?.id as string
-  const [kos, setKos] = useState<KosItem | null>(null)
-  const [images, setImages] = useState<KosImage[]>([])
-  const [facilities, setFacilities] = useState<FacilityItem[]>([])
-  const [loadingKos, setLoadingKos] = useState(true)
-  const [isSaved, setIsSaved] = useState(false)
+  const router = useRouter()
+  const { toggleSaved, user, isAuthenticated } = useAuth()
   const toast = useToast()
-  const { user } = useAuth()
-  const [applyOpen, setApplyOpen] = useState(false)
-  const [applyLoading, setApplyLoading] = useState(false)
-  const [applyData, setApplyData] = useState({ start_date: "", end_date: "" })
+
+  const [kos, setKos] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [currentImageIndex, setCurrentImageIndex] = useState(0)
+  const [bookingLoading, setBookingLoading] = useState(false)
+  
+  // Review states
+  const [reviews, setReviews] = useState<ReviewItem[]>([])
+  const [displayedReviews, setDisplayedReviews] = useState<ReviewItem[]>([])
+  const [reviewComment, setReviewComment] = useState("")
+  const [reviewLoading, setReviewLoading] = useState(false)
+  const [loadingReviews, setLoadingReviews] = useState(false)
+  const [showAllReviews, setShowAllReviews] = useState(false)
+  
+  // Booking date states
+  const [startDate, setStartDate] = useState("")
+  const [endDate, setEndDate] = useState("")
+  const [showDatePicker, setShowDatePicker] = useState(false)
+
+  const kosId = String(params.id)
 
   useEffect(() => {
-    const loadAll = async () => {
+    const loadKos = async () => {
       try {
-        setLoadingKos(true)
-        const [{ data: k }, { data: imgs }, { data: facs }] = await Promise.all([
-          KosApi.getKos(Number(id)),
-          KosApi.listKosImages(Number(id)),
-          KosApi.listFacilities(Number(id)),
-        ])
-        setKos(k || null)
-        // Prefer images from getKos if included; otherwise use listKosImages
-        const base = process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:3000'
-        const toUrl = (u?: string) => (u && !u.startsWith('http') ? `${base}${u}` : (u || ''))
-        const included = (k as any)?.images as KosImage[] | undefined
-        const finalImgs = (included && included.length > 0 ? included : (imgs || [])).map((im) => ({ ...im, file: toUrl(im.file) }))
-        setImages(finalImgs)
-        setFacilities(facs || [])
+        setLoading(true)
+        console.log('[KosDetail] Loading kos ID:', kosId)
+        
+        const response = await KosApi.getKos(Number(kosId))
+        console.log('[KosDetail] API Response:', response)
+        
+        if (response.data) {
+          setKos(response.data)
+          console.log('[KosDetail] Kos data set:', response.data)
+        } else {
+          console.warn('[KosDetail] No data in response')
+          toast.error("Kos tidak ditemukan")
+          setTimeout(() => router.push("/search"), 2000)
+        }
+      } catch (error) {
+        console.error("[KosDetail] Error:", error)
+        toast.error("Gagal memuat data kos")
+        setTimeout(() => router.push("/search"), 2000)
       } finally {
-        setLoadingKos(false)
+        setLoading(false)
       }
     }
-    if (id) loadAll()
-  }, [id])
 
-  if (loadingKos) {
-    return (
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="py-8 text-center">
-        <h1 className="text-xl font-semibold">Memuat detail kos...</h1>
-      </motion.div>
-    )
-  }
+    if (kosId) loadKos()
+  }, [kosId, router, toast])
 
-  if (!kos) {
-    return (
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="py-8 text-center">
-        <h1 className="text-2xl font-bold">Kos tidak ditemukan</h1>
-        <Link href="/">
-          <Button className="mt-4">Kembali ke Home</Button>
-        </Link>
-      </motion.div>
-    )
-  }
+  // Load reviews
+  useEffect(() => {
+    const loadReviews = async () => {
+      if (!kosId) return
+      setLoadingReviews(true)
+      try {
+        console.log('[KosDetail] Loading reviews for kosId:', kosId)
+        const { data } = await ReviewApi.listReviews(Number(kosId))
+        console.log('[KosDetail] Reviews loaded:', data)
+        const reviewsArray = Array.isArray(data) ? data : []
+        setReviews(reviewsArray)
+        console.log('[KosDetail] Reviews state set:', reviewsArray.length, 'items')
+      } catch (error) {
+        console.error('[KosDetail] Error loading reviews:', error)
+        setReviews([])
+      } finally {
+        setLoadingReviews(false)
+      }
+    }
+    if (kosId) loadReviews()
+  }, [kosId])
 
-  const handleSave = () => {
-    setIsSaved((prev) => !prev)
-    toast.success('Berhasil', !isSaved ? "Ditambahkan ke tersimpan" : "Dihapus dari tersimpan")
-    // Optional: persist to auth context savedKos when logged in
+  // Update displayed reviews when reviews or showAllReviews changes
+  useEffect(() => {
+    if (showAllReviews) {
+      setDisplayedReviews(reviews)
+    } else {
+      setDisplayedReviews(reviews.slice(0, 3))
+    }
+  }, [reviews, showAllReviews])
+
+  const handleBooking = async () => {
+    if (!isAuthenticated) {
+      toast.error("Silakan login terlebih dahulu")
+      router.push("/login")
+      return
+    }
+
+    // Validate date selection
+    if (!startDate || !endDate) {
+      toast.error("Pilih tanggal mulai dan selesai terlebih dahulu")
+      setShowDatePicker(true)
+      return
+    }
+
+    const start = new Date(startDate)
+    const end = new Date(endDate)
+    
+    if (start >= end) {
+      toast.error("Tanggal selesai harus setelah tanggal mulai")
+      return
+    }
+
+    if (start < new Date()) {
+      toast.error("Tanggal mulai tidak boleh di masa lalu")
+      return
+    }
+
     try {
-      const { updateUser } = require("@/lib/context/auth-context")
-    } catch {}
+      setBookingLoading(true)
+      console.log('[Booking] Creating booking with dates:', { startDate, endDate })
+      
+      await BookingApi.createBooking(
+        Number(kosId),
+        startDate,
+        endDate
+      )
+      
+      toast.success("Berhasil mengajukan pemesanan!")
+      router.push("/profile")
+    } catch (error: any) {
+      console.error("[Booking] Error:", error)
+      toast.error(error?.message || "Gagal mengajukan pemesanan")
+    } finally {
+      setBookingLoading(false)
+    }
   }
 
-  const handleContact = () => {
-    toast.success('Terkirim', 'Pesan terkirim ke pemilik kos!')
+  const handleSaveToggle = () => {
+    if (!isAuthenticated) {
+      toast.error("Silakan login terlebih dahulu")
+      router.push("/login")
+      return
+    }
+    toggleSaved(Number(kosId))
+    const isSaved = user?.savedKos?.includes(Number(kosId))
+    toast.success(isSaved ? "Dihapus dari favorit" : "Ditambahkan ke favorit")
   }
 
+  const handleSubmitReview = async () => {
+    if (!isAuthenticated) {
+      toast.error("Silakan login terlebih dahulu")
+      router.push("/login")
+      return
+    }
+
+    if (!reviewComment.trim()) {
+      toast.error("Review tidak boleh kosong")
+      return
+    }
+
+    setReviewLoading(true)
+    try {
+      console.log('[KosDetail] Submitting review for kosId:', kosId, 'comment:', reviewComment)
+      const response = await ReviewApi.addReview(Number(kosId), reviewComment)
+      console.log('[KosDetail] Review submitted:', response)
+      toast.success("Review berhasil ditambahkan")
+      setReviewComment("")
+      
+      // Reload reviews
+      console.log('[KosDetail] Reloading reviews...')
+      const { data } = await ReviewApi.listReviews(Number(kosId))
+      const reviewsArray = Array.isArray(data) ? data : []
+      setReviews(reviewsArray)
+      console.log('[KosDetail] Reviews reloaded:', reviewsArray.length, 'items')
+    } catch (error: any) {
+      console.error("[KosDetail] Error submitting review:", error)
+      toast.error(error?.message || "Gagal menambahkan review")
+    } finally {
+      setReviewLoading(false)
+    }
+  }
+
+  if (!kos && !loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <h1 className="text-3xl font-bold">Kos tidak ditemukan</h1>
+          <p className="text-muted-foreground">Kos yang Anda cari tidak tersedia</p>
+          <Link href="/search">
+            <Button className="gap-2">
+              <ChevronLeft size={16} />
+              Kembali ke Pencarian
+            </Button>
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
+  if (!kos) return null
+
+  const name = kos.name || 'Kos'
+  const address = kos.address || 'Alamat tidak tersedia'
   
+  let price = 0
+  if (typeof kos.price_per_month === 'string') {
+    price = parseInt(kos.price_per_month.replace(/[^0-9]/g, ''), 10) || 0
+  } else {
+    price = Number(kos.price_per_month) || 0
+  }
+  
+  const gender = kos.gender || 'ALL'
+  const description = kos.description || 'Kos ini memiliki lokasi strategis dan fasilitas lengkap untuk kenyamanan Anda.'
+  const availableRooms = kos.available_rooms ?? 5
+  
+  // Handle images with proper URL construction
+  const BASE_URL = process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:3000'
+  const toImageUrl = (imgPath?: string) => {
+    if (!imgPath) return '/images/no-image.png'
+    // If already absolute URL, return as is
+    if (imgPath.startsWith('http://') || imgPath.startsWith('https://')) {
+      return imgPath
+    }
+    // If relative path, construct full URL
+    const cleanPath = imgPath.startsWith('/') ? imgPath : `/${imgPath}`
+    return `${BASE_URL}${cleanPath}`
+  }
+  
+  const images = Array.isArray(kos.images) ? kos.images : []
+  const hasImages = images.length > 0
+  
+  // Get current image with proper URL
+  let currentImage = '/images/no-image.png'
+  if (hasImages && images[currentImageIndex]) {
+    const img = images[currentImageIndex]
+    currentImage = toImageUrl(img.url || img.file)
+  }
+  
+  console.log('[KosDetail] Images:', images)
+  console.log('[KosDetail] Current image URL:', currentImage)
+  
+  const facilitiesRaw = Array.isArray(kos.facilities) ? kos.facilities : []
+  const facilities = facilitiesRaw
+    .map((f: any) => f.facility || f)
+    .filter((f: string, i: number, arr: string[]) => arr.indexOf(f) === i)
+
+  const numericKosId = Number(kosId)
+  const isSaved = user?.savedKos?.includes(numericKosId)
 
   return (
-    <motion.div initial="hidden" animate="show" variants={container} className="space-y-8 py-8">
-      {/* Back Button */}
-      <motion.div variants={item}>
-        <Link href="/search">
-          <Button variant="ghost" className="gap-2">
-            <ArrowLeft size={18} />
-            Kembali
-          </Button>
+    <div className="min-h-screen py-8">
+      <div className="max-w-7xl mx-auto px-4 space-y-6">
+        <Link href="/search" className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border/30 hover:bg-muted/50 transition-all">
+          <ChevronLeft size={16} />
+          <span>Kembali ke Pencarian</span>
         </Link>
-      </motion.div>
-
-      {/* Gallery */}
-      <motion.div variants={item}>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 rounded-lg overflow-hidden">
-          <div className="md:col-span-2 aspect-video md:aspect-auto md:h-96">
-            <img src={images[0]?.file ? images[0].file : "/placeholder.svg"} alt={kos.name} className="w-full h-full object-cover" />
-          </div>
-          <div className="hidden md:grid grid-cols-2 gap-4">
-            {images.slice(1, 5).map((img, index) => (
-              <img key={img.id || index} src={img.file || "/placeholder.svg"} alt={`Gallery ${index + 2}`} className="w-full aspect-square object-cover rounded-lg" />
-            ))}
-          </div>
-        </div>
-      </motion.div>
-
-      <div className="grid lg:grid-cols-3 gap-8">
-        {/* Main Content */}
-        <motion.div variants={container} className="lg:col-span-2 space-y-8">
-          {/* Header Info */}
-          <motion.div variants={item}>
-            <div className="flex items-start justify-between gap-4 mb-4">
-              <div>
-                <h1 className="text-3xl md:text-4xl font-bold">{kos.name}</h1>
-                <p className="text-muted-foreground flex items-center gap-1 mt-2">
-                  <MapPin size={16} />
-                  {kos.address}
-                </p>
-                {kos.gender && (
-                  <p className="mt-2 text-xs inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary font-medium">
-                    Gender: {kos.gender === 'MALE' ? 'Putra' : kos.gender === 'FEMALE' ? 'Putri' : 'Campur'}
-                  </p>
-                )}
-              </div>
-              <div className="text-right">
-                <div className="text-3xl font-bold text-primary">Rp{(kos.price_per_month || 0).toLocaleString("id-ID")}</div>
-                <p className="text-sm text-muted-foreground">per bulan</p>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Description */}
-          <motion.div variants={item}>
-            <Card className="border-border/50">
-              <CardHeader>
-                <CardTitle>Tentang Kos</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <p className="text-muted-foreground leading-relaxed">Alamat: {kos.address}</p>
-                <div className="grid grid-cols-2 gap-4 mt-6 pt-6 border-t border-border">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Ukuran Kamar</p>
-                    <p className="font-semibold">-</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Tipe</p>
-                    <p className="font-semibold">-</p>
-                  </div>
+        
+        <div className="grid lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 space-y-6">
+            <Card className="overflow-hidden rounded-3xl border shadow-sm">
+              <CardContent className="p-0">
+                <div className="relative aspect-video bg-muted group">
+                  <img 
+                    src={currentImage} 
+                    alt={name} 
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      const target = e.target as HTMLImageElement
+                      target.src = '/images/no-image.png'
+                    }}
+                  />
+                  
+                  {hasImages && images.length > 1 && (
+                    <>
+                      <button
+                        onClick={() => setCurrentImageIndex(prev => prev === 0 ? images.length - 1 : prev - 1)}
+                        className="absolute left-4 top-1/2 -translate-y-1/2 bg-white/80 hover:bg-white p-3 rounded-full transition-all opacity-0 group-hover:opacity-100"
+                      >
+                        <ChevronLeft size={20} />
+                      </button>
+                      <button
+                        onClick={() => setCurrentImageIndex(prev => prev === images.length - 1 ? 0 : prev + 1)}
+                        className="absolute right-4 top-1/2 -translate-y-1/2 bg-white/80 hover:bg-white p-3 rounded-full transition-all opacity-0 group-hover:opacity-100"
+                      >
+                        <ChevronRight size={20} />
+                      </button>
+                      
+                      <div className="absolute bottom-4 right-4 bg-black/60 text-white px-4 py-2 rounded-full text-sm">
+                        {currentImageIndex + 1} / {images.length}
+                      </div>
+                    </>
+                  )}
                 </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-
-          {/* Facilities */}
-          <motion.div variants={item}>
-            <Card className="border-border/50">
-              <CardHeader>
-                <CardTitle>Fasilitas</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {facilities.length === 0 && (
-                  <div className="text-sm text-muted-foreground">Belum ada fasilitas.</div>
-                )}
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  {facilities.map((f) => (
-                    <div key={f.id} className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
-                      {f.facility === "WiFi" && <Wifi size={18} className="text-primary" />}
-                      {f.facility === "AC" && <Wind size={18} className="text-primary" />}
-                      {f.facility === "Dapur" && <Utensils size={18} className="text-primary" />}
-                      {f.facility === "Parkir" && <ParkingCircle size={18} className="text-primary" />}
-                      {f.facility?.includes("Keamanan") && <Shield size={18} className="text-primary" />}
-                      {!["WiFi", "AC", "Dapur", "Parkir"].some((a) => f.facility.includes(a)) &&
-                        !f.facility.includes("Keamanan") && <Home size={18} className="text-primary" />}
-                      <span className="text-sm">{f.facility}</span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-
-          {/* Reviews */}
-          <motion.div variants={item}>
-            <Card className="border-border/50">
-              <CardHeader>
-                <CardTitle>Rating & Review</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="text-center">
-                    <div className="text-4xl font-bold text-primary">5.0</div>
-                    <p className="text-sm text-muted-foreground">dummy rating</p>
-                  </div>
-                  <div className="flex-1 space-y-2">
-                    {[5, 4, 3, 2, 1].map((star) => (
-                      <div key={star} className="flex items-center gap-2">
-                        <span className="text-sm text-muted-foreground w-8">{star}★</span>
-                        <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-primary"
-                            style={{
-                              width: `${Math.random() * 80 + 20}%`,
+                
+                {hasImages && images.length > 1 && (
+                  <div className="p-4 flex gap-3 overflow-x-auto">
+                    {images.map((img: any, idx: number) => {
+                      const thumbUrl = toImageUrl(img.url || img.file)
+                      return (
+                        <button
+                          key={idx}
+                          onClick={() => setCurrentImageIndex(idx)}
+                          className={`relative w-20 h-20 flex-shrink-0 rounded-xl overflow-hidden border-2 transition-all ${
+                            idx === currentImageIndex ? 'border-primary ring-2 ring-primary/20' : 'border-border/20 opacity-60 hover:opacity-100'
+                          }`}
+                        >
+                          <img 
+                            src={thumbUrl} 
+                            alt={`${name} ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              const target = e.target as HTMLImageElement
+                              target.src = '/images/no-image.png'
                             }}
                           />
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-3xl border shadow-sm">
+              <CardContent className="p-8 space-y-5">
+                <div>
+                  <h1 className="text-3xl md:text-4xl font-bold mb-3 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                    {name}
+                  </h1>
+                  <div className="flex items-start gap-2 text-muted-foreground mb-4">
+                    <MapPin size={20} className="flex-shrink-0 mt-0.5 text-primary" />
+                    <span>{address}</span>
+                  </div>
+                  <Badge 
+                    variant={gender === 'MALE' ? 'default' : gender === 'FEMALE' ? 'secondary' : 'outline'}
+                    className="text-sm px-4 py-1.5 rounded-full"
+                  >
+                    {gender === 'MALE' ? '🚹 Khusus Putra' : gender === 'FEMALE' ? '🚺 Khusus Putri' : '👥 Campur'}
+                  </Badge>
+                </div>
+                
+                <div className="border-t pt-5">
+                  <h2 className="text-xl font-bold mb-3 flex items-center gap-2">
+                    <HomeIcon size={20} className="text-primary" />
+                    Deskripsi
+                  </h2>
+                  <p className="text-muted-foreground whitespace-pre-line leading-relaxed">{description}</p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-3xl border shadow-sm">
+              <CardContent className="p-8">
+                <h2 className="text-xl font-bold mb-5 flex items-center gap-2">
+                  <Wifi size={20} className="text-primary" />
+                  Fasilitas
+                </h2>
+                {facilities.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {facilities.map((facility: string, i: number) => (
+                      <div 
+                        key={i}
+                        className="flex items-center gap-3 p-4 rounded-2xl bg-primary/5 border border-primary/10 hover:bg-primary/10 transition-colors"
+                      >
+                        <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0">
+                          <Wifi size={18} className="text-primary" />
                         </div>
+                        <span className="font-medium">{facility}</span>
                       </div>
                     ))}
                   </div>
-                </div>
+                ) : (
+                  <p className="text-muted-foreground text-sm text-center py-8 bg-muted/20 rounded-2xl">
+                    Belum ada fasilitas yang ditambahkan
+                  </p>
+                )}
               </CardContent>
             </Card>
-          </motion.div>
-        </motion.div>
 
-        {/* Sidebar */}
-        <motion.div variants={container} className="lg:col-span-1 space-y-6">
-          {/* CTA Buttons */}
-          <motion.div variants={item} className="space-y-3">
-            <Button size="lg" className="w-full gap-2" onClick={handleContact}>
-              <Phone size={18} />
-              Hubungi Pemilik
-            </Button>
-            <Button size="lg" variant="outline" className="w-full gap-2 bg-transparent" onClick={handleSave}>
-              <Heart size={18} fill={isSaved ? "currentColor" : "none"} className={isSaved ? "text-red-500" : ""} />
-              {isSaved ? "Tersimpan" : "Simpan"}
-            </Button>
-            {user ? (
-              <Dialog open={applyOpen} onOpenChange={setApplyOpen}>
-                <DialogTrigger asChild>
-                  <Button size="lg" variant="outline" className="w-full gap-2 bg-transparent">
-                    <FileText size={18} />
-                    Ajukan Sewa
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="rounded-2xl">
-                  <DialogHeader>
-                    <DialogTitle>Ajukan Sewa</DialogTitle>
-                  </DialogHeader>
-                  <form
-                    className="space-y-3"
-                    onSubmit={async (e) => {
-                      e.preventDefault()
+            {/* Reviews Section */}
+            <Card className="rounded-3xl border shadow-sm">
+              <CardContent className="p-8">
+                <div className="flex items-center justify-between mb-5">
+                  <h2 className="text-xl font-bold flex items-center gap-2">
+                    <MessageSquare size={20} className="text-primary" />
+                    Ulasan & Review
+                    {reviews.length > 0 && (
+                      <span className="text-sm font-normal text-muted-foreground ml-2">
+                        ({reviews.length} ulasan)
+                      </span>
+                    )}
+                  </h2>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      setLoadingReviews(true)
                       try {
-                        setApplyLoading(true)
-                        if (!applyData.start_date || !applyData.end_date) throw new Error("Tanggal mulai dan selesai wajib diisi")
-                        await BookingApi.createBooking(Number(id), applyData.start_date, applyData.end_date)
-                        toast.success('Berhasil', "Pengajuan sewa berhasil dikirim")
-                        setApplyOpen(false)
-                        setApplyData({ start_date: "", end_date: "" })
-                      } catch (err: any) {
-                        toast.error('Gagal', err.message || "Terjadi kesalahan")
+                        const { data } = await ReviewApi.listReviews(Number(kosId))
+                        setReviews(Array.isArray(data) ? data : [])
+                        toast.success("Review diperbarui")
+                      } catch (error) {
+                        toast.error("Gagal memuat review")
                       } finally {
-                        setApplyLoading(false)
+                        setLoadingReviews(false)
                       }
                     }}
+                    disabled={loadingReviews}
                   >
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs mb-1">Tanggal Mulai</label>
-                        <Input type="date" value={applyData.start_date} onChange={(e) => setApplyData({ ...applyData, start_date: e.target.value })} required />
+                    {loadingReviews ? "Memuat..." : "Refresh"}
+                  </Button>
+                </div>
+
+                {/* Add Review Form */}
+                {isAuthenticated ? (
+                  <div className="mb-6 p-5 bg-primary/5 rounded-2xl border border-primary/10">
+                    <h3 className="font-semibold mb-3 text-sm">Tulis Review Anda</h3>
+                    <textarea
+                      placeholder="Bagikan pengalaman Anda tentang kos ini..."
+                      value={reviewComment}
+                      onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setReviewComment(e.target.value)}
+                      className="w-full min-h-[100px] mb-3 px-4 py-3 rounded-xl border border-input bg-background resize-none focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={reviewLoading}
+                    />
+                    <Button 
+                      onClick={handleSubmitReview}
+                      disabled={reviewLoading || !reviewComment.trim()}
+                      className="w-full gap-2"
+                    >
+                      {reviewLoading ? (
+                        <>
+                          <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full"></div>
+                          Mengirim...
+                        </>
+                      ) : (
+                        <>
+                          <Send size={16} />
+                          Kirim Review
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="mb-6 p-5 bg-muted/20 rounded-2xl border border-border/10 text-center">
+                    <p className="text-sm text-muted-foreground mb-3">Login untuk memberikan review</p>
+                    <Button onClick={() => router.push("/login")} variant="outline" size="sm">
+                      Login Sekarang
+                    </Button>
+                  </div>
+                )}
+
+                {/* Reviews List */}
+                {loadingReviews ? (
+                  <div className="text-center py-8">
+                    <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full mx-auto"></div>
+                    <p className="text-sm text-muted-foreground mt-3">Memuat review...</p>
+                  </div>
+                ) : reviews.length > 0 ? (
+                  <div className="space-y-4">
+                    {displayedReviews.map((review) => {
+                      const userName = review.user?.name || `User #${review.userId}`
+                      return (
+                        <div key={review.id} className="p-5 border border-border/20 rounded-2xl hover:bg-muted/20 transition-colors">
+                          <div className="flex items-start gap-3 mb-3">
+                            <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0">
+                              <User size={18} className="text-primary" />
+                            </div>
+                            <div className="flex-1">
+                              <div className="flex items-center justify-between mb-1">
+                                <p className="font-semibold">{userName}</p>
+                                {review.createdAt && (
+                                  <p className="text-xs text-muted-foreground">
+                                    {new Date(review.createdAt).toLocaleDateString('id-ID', {
+                                      year: 'numeric',
+                                      month: 'long',
+                                      day: 'numeric'
+                                    })}
+                                  </p>
+                                )}
+                              </div>
+                              <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-line">
+                                {review.comment}
+                              </p>
+                            </div>
+                          </div>
+                          
+                          {/* Owner Reply */}
+                          {review.reply && (
+                            <div className="ml-8 mt-3 p-4 bg-secondary/10 border-l-2 border-secondary rounded-lg">
+                              <div className="flex items-center gap-2 mb-2">
+                                <Badge variant="secondary" className="text-xs">Balasan Owner</Badge>
+                              </div>
+                              <p className="text-sm leading-relaxed whitespace-pre-line">{review.reply}</p>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                    
+                    {/* Show More/Less Button */}
+                    {reviews.length > 3 && (
+                      <div className="text-center pt-4">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setShowAllReviews(!showAllReviews)}
+                          className="gap-2"
+                        >
+                          {showAllReviews ? (
+                            <>
+                              Tampilkan Lebih Sedikit
+                              <ChevronLeft size={16} className="rotate-90" />
+                            </>
+                          ) : (
+                            <>
+                              Lihat {reviews.length - 3} Review Lainnya
+                              <ChevronRight size={16} className="rotate-90" />
+                            </>
+                          )}
+                        </Button>
                       </div>
-                      <div>
-                        <label className="block text-xs mb-1">Tanggal Selesai</label>
-                        <Input type="date" value={applyData.end_date} onChange={(e) => setApplyData({ ...applyData, end_date: e.target.value })} required />
-                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-center py-12 bg-muted/10 rounded-2xl">
+                    <MessageSquare size={48} className="mx-auto mb-4 text-muted-foreground opacity-50" />
+                    <p className="text-muted-foreground font-medium">Belum ada review</p>
+                    <p className="text-sm text-muted-foreground mt-2">Jadilah yang pertama memberikan review!</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="lg:col-span-1">
+            <Card className="sticky top-24 rounded-3xl border shadow-sm">
+              <CardContent className="p-8 space-y-6">
+                <div className="text-center pb-6 border-b">
+                  <p className="text-sm text-muted-foreground mb-2">Harga per Bulan</p>
+                  <p className="text-4xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                    Rp {price.toLocaleString('id-ID')}
+                  </p>
+                </div>
+
+                <div className="bg-muted/20 rounded-2xl p-5 border border-border/10">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm font-medium text-muted-foreground">Kamar Tersedia</span>
+                    <div className="flex items-center gap-2">
+                      <div className={`w-2.5 h-2.5 rounded-full animate-pulse ${
+                        availableRooms > 5 ? 'bg-green-500' : 
+                        availableRooms > 0 ? 'bg-yellow-500' : 'bg-red-500'
+                      }`}></div>
+                      <span className={`font-bold text-lg ${
+                        availableRooms > 5 ? 'text-green-600' : 
+                        availableRooms > 0 ? 'text-yellow-600' : 'text-red-600'
+                      }`}>
+                        {availableRooms} kamar
+                      </span>
                     </div>
-                    <Button type="submit" className="w-full" disabled={applyLoading}>{applyLoading ? "Mengirim..." : "Kirim Aplikasi"}</Button>
-                  </form>
-                </DialogContent>
-              </Dialog>
-            ) : (
-              <Button
-                size="lg"
-                variant="outline"
-                className="w-full gap-2 bg-transparent"
-                onClick={() => (window.location.href = `/login?redirect=/kos/${id}`)}
-              >
-                <FileText size={18} />
-                Ajukan Sewa
-              </Button>
-            )}
-          </motion.div>
-
-          {/* Owner Info */}
-          <motion.div variants={item}>
-            <Card className="border-border/50">
-              <CardHeader>
-                <CardTitle className="text-lg">Pemilik Kos</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
-                    <span className="font-bold text-primary">K</span>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-sm">Pemilik Kos</p>
-                    <p className="text-xs text-muted-foreground">Informasi tidak tersedia</p>
                   </div>
                 </div>
 
-                <div className="space-y-2 pt-4 border-t border-border">
-                  <div className="text-xs text-muted-foreground">Kontak pemilik tidak tersedia</div>
+                {/* Date Picker Section */}
+                <div className="space-y-4">
+                  <button
+                    onClick={() => setShowDatePicker(!showDatePicker)}
+                    className="w-full p-4 border-2 border-dashed rounded-2xl hover:border-primary transition-all text-left"
+                  >
+                    <p className="text-sm font-medium text-muted-foreground mb-2">
+                      📅 Pilih Periode Sewa
+                    </p>
+                    {startDate && endDate ? (
+                      <div className="space-y-1">
+                        <p className="text-sm"><span className="font-semibold">Mulai:</span> {new Date(startDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                        <p className="text-sm"><span className="font-semibold">Selesai:</span> {new Date(endDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                        <p className="text-xs text-primary font-medium mt-2">
+                          ⏱ Durasi: {Math.ceil((new Date(endDate).getTime() - new Date(startDate).getTime()) / (1000 * 60 * 60 * 24))} hari
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Klik untuk memilih tanggal</p>
+                    )}
+                  </button>
+
+                  {showDatePicker && (
+                    <div className="space-y-3 p-4 bg-muted/20 rounded-2xl border">
+                      <div>
+                        <label className="text-xs font-medium text-muted-foreground block mb-2">
+                          Tanggal Mulai
+                        </label>
+                        <input
+                          type="date"
+                          value={startDate}
+                          onChange={(e) => setStartDate(e.target.value)}
+                          min={new Date().toISOString().split('T')[0]}
+                          className="w-full px-4 py-3 rounded-xl border border-border focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-medium text-muted-foreground block mb-2">
+                          Tanggal Selesai
+                        </label>
+                        <input
+                          type="date"
+                          value={endDate}
+                          onChange={(e) => setEndDate(e.target.value)}
+                          min={startDate || new Date().toISOString().split('T')[0]}
+                          className="w-full px-4 py-3 rounded-xl border border-border focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                        />
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full"
+                        onClick={() => setShowDatePicker(false)}
+                      >
+                        Tutup
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  <Button 
+                    className="w-full h-14 text-base gap-2 rounded-2xl shadow-lg" 
+                    disabled={availableRooms === 0 || bookingLoading || !startDate || !endDate}
+                    onClick={handleBooking}
+                  >
+                    {availableRooms === 0 ? (
+                      '🔒 Kamar Penuh'
+                    ) : !startDate || !endDate ? (
+                      '📅 Pilih Tanggal Dulu'
+                    ) : (
+                      <>
+                        <HomeIcon size={20} />
+                        Ajukan Sewa Sekarang
+                      </>
+                    )}
+                  </Button>
+                  
+                  <Button 
+                    variant="outline" 
+                    className="w-full h-14 text-base gap-2 rounded-2xl border-2"
+                    onClick={handleSaveToggle}
+                  >
+                    <Heart 
+                      size={20} 
+                      className={isSaved ? "fill-red-500 text-red-500" : ""}
+                    />
+                    {isSaved ? "Hapus dari Favorit" : "Simpan ke Favorit"}
+                  </Button>
+                </div>
+
+                <div className="pt-4 border-t">
+                  <p className="text-xs text-center text-muted-foreground leading-relaxed">
+                    💡 Setelah mengajukan sewa, pemilik akan menghubungi Anda untuk konfirmasi
+                  </p>
                 </div>
               </CardContent>
             </Card>
-          </motion.div>
-
-          {/* Quick Facts */}
-          <motion.div variants={item}>
-            <Card className="border-border/50">
-              <CardHeader>
-                <CardTitle className="text-lg">Info Penting</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Tanggal Tayang</span>
-                  <span className="font-medium">15 Nov 2024</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Dilihat</span>
-                  <span className="font-medium">1,234 kali</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Tersimpan</span>
-                  <span className="font-medium">89 kali</span>
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        </motion.div>
-      </div>
-
-      {/* Comments Section */}
-      <motion.div variants={item} className="mt-8">
-        <Comments listingId={id} userEmail={user?.email} userName={user?.name} />
-      </motion.div>
-
-      {/* Related Listings */}
-      <motion.div variants={item}>
-        <div>
-          <h2 className="text-2xl font-bold mb-6">Rekomendasi Serupa</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Related Listings dapat diimplementasikan dengan memanggil KosApi.listKos() dan memfilter sesuai kebutuhan */}
           </div>
         </div>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   )
 }

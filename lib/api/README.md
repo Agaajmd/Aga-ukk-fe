@@ -1,33 +1,49 @@
-# API Client Layer
+# API Endpoints Reference
 
-This folder contains a minimal, typed client for the backend API.
+Base URL: `${NEXT_PUBLIC_API_BASE}` (default `http://localhost:3000`)
 
-- Configure base URL via `NEXT_PUBLIC_API_BASE` (defaults to `http://localhost:3000`).
-- JWT token is read from `lib/auth/token.ts` using `getToken()`; set it after login using `setToken(token, true)`.
+Semua endpoint GET di bawah bersifat publik (tanpa Authorization). Endpoint non-GET tertentu membutuhkan Authorization Bearer token.
 
-## Modules
-- http.ts — thin fetch wrapper with JSON/errors and Authorization header injection.
-- types.ts — shared TypeScript types matching the API docs.
-- auth.ts — register, login, me.
-- kos.ts — kos CRUD, images, facilities.
-- review.ts — add/list reviews, owner reply.
-- booking.ts — create/list bookings, update status, history.
-- user.ts — users list/get, update profile.
+## Auth
+- POST /auth/register — body: { name, email, password, phone, role }
+- POST /auth/login — body: { email, password } → { message, token, role, user }
+- GET  /auth/me — Authorization: Bearer
 
-## Quick usage
-```ts
-import { AuthApi } from '@/lib/api'
-import { setToken } from '@/lib/auth/token'
+## Kos (Publik GET)
+- GET /kos — daftar semua kos
+- GET /kos/filter?gender=ALL|MALE|FEMALE — filter kos berdasarkan gender
+- GET /kos/:id — detail kos (dapat menyertakan images/facilities/reviews tergantung backend)
 
-// login
-const { token, user } = await AuthApi.login('budi@example.com','pass123')
-setToken(token, true)
+### Gambar Kos
+- GET /kos-image/:kosId — daftar gambar untuk kos tertentu
+- POST /kos-image/:kosId — upload gambar (form-data: image) — Authorization: Bearer
 
-// list kos (auth required)
-import { KosApi } from '@/lib/api'
-const { data } = await KosApi.listKos()
-```
+### Fasilitas Kos
+- GET    /kos-facility/:kosId — daftar fasilitas untuk kos tertentu
+- POST   /kos-facility — body: { kosId, facility } — Authorization: Bearer
+- PUT    /kos-facility/:id — body: { facility } — Authorization: Bearer
+- DELETE /kos-facility/:id — Authorization: Bearer
 
-## Error handling
-All functions throw an error with shape `{ status, data, message }` when the HTTP call fails.
-Wrap your calls in try/catch and display `error.message` (or `error.data?.message`).
+### CRUD Kos (Owner)
+- POST   /kos — multipart/form-data (name, address, price_per_month, gender, images[]) — Authorization: Bearer
+- PUT    /kos/:id — body: Partial<KosItem> — Authorization: Bearer
+- DELETE /kos/:id — Authorization: Bearer
+
+## Review
+- GET  /review/kos/:kosId — daftar review untuk kos
+- POST /review — body: { kosId, comment } — Authorization: Bearer
+- PUT  /review/:id/reply — body: { reply } — Authorization: Bearer (owner)
+
+## Booking
+- POST   /booking — body: { kosId, start_date, end_date } — Authorization: Bearer
+- GET    /booking/my — riwayat booking user — Authorization: Bearer
+- GET    /booking/kos — daftar booking untuk owner — Authorization: Bearer
+- PATCH  /booking/:id/status — body: { status } — Authorization: Bearer
+- DELETE /booking/:id — Authorization: Bearer
+- GET    /booking/history?date=YYYY-MM-DD — Authorization: Bearer
+- GET    /booking/history?month=MM&year=YYYY — Authorization: Bearer
+
+Catatan:
+- Frontend menggunakan GET publik untuk menampilkan Home, Search, dan Detail Kos.
+- Jika GET /kos tidak mengembalikan data, frontend mencoba fallback GET /kos/filter?gender=ALL.
+- Nilai file gambar bisa berupa filename relatif; frontend akan mem-prefix dengan BASE URL dan encode URI agar tampil.

@@ -36,7 +36,8 @@ function AlertDialogOverlay({
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
       className={cn(
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]',
+        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/20',
+        'transition-all duration-300 ease-in-out',
         className,
       )}
       {...props}
@@ -46,7 +47,7 @@ function AlertDialogOverlay({
 
 function AlertDialogContent({
   className,
-  motion = '3d',
+  motion = 'scale-fade',
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & { motion?: 'scale-fade' | 'spring-drop' | 'slide-up' | 'flip' | '3d' }) {
   return (
@@ -56,13 +57,12 @@ function AlertDialogContent({
         data-slot="alert-dialog-content"
         data-motion={motion}
         className={cn(
-          'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-          motion === '3d' ? 'data-[state=open]:animate-popup-3d-in data-[state=closed]:animate-popup-3d-out perspective-[1200px] [transform-style:preserve-3d]' :
-          motion === 'spring-drop' ? 'origin-top animate-dialog-spring' :
-          motion === 'slide-up' ? 'animate-slide-in-up' :
-          motion === 'flip' ? 'animate-flip-in' : 'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
-          'bg-background fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border p-6 shadow-2xl sm:max-w-lg will-change-transform will-change-opacity [backface-visibility:hidden]',
-          'transition-[transform,opacity,box-shadow] duration-200 ease-out',
+          'data-[state=open]:animate-in data-[state=closed]:animate-out',
+          'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+          'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+          'data-[state=closed]:slide-out-to-top-[10%] data-[state=open]:slide-in-from-top-[10%]',
+          'bg-card/60 backdrop-blur-sm fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-3xl border border-border/20 p-8 shadow-lg sm:max-w-lg',
+          'transition-all duration-300 ease-out',
           className,
         )}
         {...props}

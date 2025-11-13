@@ -17,7 +17,11 @@ const priceToNumber = (p: unknown): number => {
   return 0
 }
 const normalizeKos = (k: any): KosItem => {
-  const images = Array.isArray(k?.images) ? k.images.map((im: any) => ({ ...im, file: toUrl(im?.file) })) : []
+  const images = Array.isArray(k?.images) ? k.images.map((im: any) => ({
+    ...im,
+    file: toUrl(im?.file || im?.url),
+    url: toUrl(im?.url || im?.file)
+  })) : []
   return {
     ...k,
     price_per_month: priceToNumber(k?.price_per_month),

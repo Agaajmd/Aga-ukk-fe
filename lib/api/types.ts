@@ -58,9 +58,15 @@ export interface ReviewItem {
   comment: string
   reply?: string
   createdAt?: string
+  // Backend might include user object
+  user?: {
+    id: number
+    name: string
+    email?: string
+  }
 }
 
-export type BookingStatus = 'PENDING' | 'ACCEPT' | 'REJECT'
+export type BookingStatus = 'PENDING' | 'ACCEPT' | 'REJECT' | 'ACCEPTED' | 'REJECTED'
 
 export interface BookingItem {
   id: number

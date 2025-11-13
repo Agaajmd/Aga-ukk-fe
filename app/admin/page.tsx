@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { motion } from "framer-motion"
+import { motion, useScroll, useSpring } from "framer-motion"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Plus, Edit, Trash2, Settings2 } from "lucide-react"
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { useToast } from "@/components/ui/enhanced-toast"
 import { KosApi } from "@/lib/api"
 import type { FacilityItem, KosItem, Gender, KosImage } from "@/lib/api/types"
+import { getToken } from "@/lib/auth/token"
 
 const container = {
   hidden: { opacity: 0 },
@@ -30,6 +31,13 @@ type Listing = KosItem
 type Facility = FacilityItem
 
 export default function AdminDashboard() {
+  const { scrollYProgress } = useScroll()
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 100,
+    damping: 30,
+    restDelta: 0.001
+  })
+  
   const [listings, setListings] = useState<Listing[]>([])
   const [loading, setLoading] = useState(true)
   const [addOpen, setAddOpen] = useState(false)
@@ -42,6 +50,15 @@ export default function AdminDashboard() {
   const [loadingFacilities, setLoadingFacilities] = useState(false)
   const [images, setImages] = useState<KosImage[]>([])
   const [loadingImages, setLoadingImages] = useState(false)
+
+  // Facilities state management
+  const [addFacilityOpen, setAddFacilityOpen] = useState(false)
+  const [editFacilityItem, setEditFacilityItem] = useState<any | null>(null)
+  const [deleteFacilityId, setDeleteFacilityId] = useState<number | null>(null)
+  const [facilityName, setFacilityName] = useState('')
+  const [savingFacility, setSavingFacility] = useState(false)
+
+  const API_BASE = process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:3000'
 
   const refreshListings = async () => {
     setLoading(true)
@@ -62,8 +79,62 @@ export default function AdminDashboard() {
     if (!selected) return
     setLoadingFacilities(true)
     try {
-      const { data } = await KosApi.listFacilities(selected)
-      setFacilities(data || [])
+      // GET /kos-facility/:kosId - No auth required
+      console.log('[Dashboard] Fetching facilities for kos:', selected)
+      console.log('[Dashboard] API URL:', `${API_BASE}/kos-facility/${selected}`)
+      
+      const response = await fetch(`${API_BASE}/kos-facility/${selected}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      console.log('[Dashboard] Response status:', response.status)
+      
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        console.error('[Dashboard] Error response:', errorData)
+        throw new Error(errorData.message || 'Failed to fetch facilities')
+      }
+      
+      const result = await response.json()
+      console.log('[Dashboard] Raw result:', result)
+      console.log('[Dashboard] Result type:', typeof result)
+      console.log('[Dashboard] Is array?', Array.isArray(result))
+      console.log('[Dashboard] Has data?', result?.data)
+      console.log('[Dashboard] Has facilities?', result?.facilities)
+      console.log('[Dashboard] Is data array?', Array.isArray(result?.data))
+      
+      // Handle multiple possible response formats
+      let facilitiesData: any[] = []
+      
+      if (Array.isArray(result)) {
+        // Direct array: [{id, facility, kosId}, ...]
+        facilitiesData = result
+        console.log('[Dashboard] Format: Direct array')
+      } else if (Array.isArray(result?.data)) {
+        // Wrapped in data: {data: [{...}]}
+        facilitiesData = result.data
+        console.log('[Dashboard] Format: Wrapped in data')
+      } else if (Array.isArray(result?.facilities)) {
+        // Wrapped in facilities: {facilities: [{...}]}
+        facilitiesData = result.facilities
+        console.log('[Dashboard] Format: Wrapped in facilities')
+      } else if (result && typeof result === 'object') {
+        // Single object, wrap in array
+        facilitiesData = [result]
+        console.log('[Dashboard] Format: Single object')
+      }
+      
+      console.log('[Dashboard] Processed facilities:', facilitiesData)
+      console.log('[Dashboard] Facilities count:', facilitiesData.length)
+      
+      setFacilities(facilitiesData)
+    } catch (error: any) {
+      console.error('[Dashboard] Error loading facilities:', error)
+      toast.error('Gagal', error.message || 'Gagal memuat fasilitas')
+      setFacilities([])
     } finally {
       setLoadingFacilities(false)
     }
@@ -128,36 +199,155 @@ export default function AdminDashboard() {
     }
   }
 
-  // Facilities handlers within dashboard
-  const createFacility = async (form: FormData) => {
-    if (!selected) return
-    const facility = String(form.get('facility') || '')
+  // Facilities handlers within dashboard - Fixed to use correct endpoint structure
+  const createFacility = async () => {
+    if (!selected || !facilityName.trim()) {
+      toast.error('Gagal', 'Nama fasilitas harus diisi')
+      return
+    }
+    
+    setSavingFacility(true)
     try {
-      await KosApi.addFacility(selected, facility)
+      const token = getToken()
+      
+      if (!token) {
+        toast.error('Error', 'Token tidak ditemukan. Silakan login kembali.')
+        return
+      }
+
+      console.log('[Dashboard] Creating facility:', { kosId: selected, facility: facilityName })
+      console.log('[Dashboard] Token:', token ? 'exists' : 'missing')
+      const response = await fetch(`${API_BASE}/kos-facility`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          kosId: selected,
+          facility: facilityName
+        })
+      })
+
+      console.log('[Dashboard] Create response status:', response.status)
+
+      if (response.status === 401) {
+        toast.error('Unauthorized', 'Token expired. Silakan login kembali.')
+        return
+      }
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}))
+        console.error('[Dashboard] Error response:', result)
+        throw new Error(result.message || 'Gagal menambah fasilitas')
+      }
+
+      const result = await response.json()
+      console.log('[Dashboard] Facility created:', result)
+
       toast.success('Berhasil', 'Fasilitas ditambahkan')
-      ;(document.getElementById('facility-form') as HTMLFormElement)?.reset()
-      loadFacilities()
-    } catch (e) {
-      toast.error('Gagal', 'Gagal menambah fasilitas')
+      setAddFacilityOpen(false)
+      setFacilityName('')
+      
+      // Reload facilities after successful creation
+      console.log('[Dashboard] Reloading facilities after create...')
+      await loadFacilities()
+    } catch (e: any) {
+      console.error('[Dashboard] Error adding facility:', e)
+      toast.error('Gagal', e.message || 'Gagal menambah fasilitas')
+    } finally {
+      setSavingFacility(false)
     }
   }
-  const updateFacility = async (f: Facility, form: FormData) => {
-    const facility = String(form.get('facility') || f.facility)
+
+  const updateFacility = async () => {
+    if (!editFacilityItem || !facilityName.trim()) {
+      toast.error('Gagal', 'Nama fasilitas harus diisi')
+      return
+    }
+
+    setSavingFacility(true)
     try {
-      await KosApi.updateFacility(f.id, facility)
+      const token = getToken()
+      
+      if (!token) {
+        toast.error('Error', 'Token tidak ditemukan. Silakan login kembali.')
+        return
+      }
+
+      console.log('[Dashboard] Updating facility:', editFacilityItem.id)
+      const response = await fetch(`${API_BASE}/kos-facility/${editFacilityItem.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          facility: facilityName
+        })
+      })
+
+      if (response.status === 401) {
+        toast.error('Unauthorized', 'Token expired. Silakan login kembali.')
+        return
+      }
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}))
+        throw new Error(result.message || 'Gagal mengupdate fasilitas')
+      }
+
       toast.success('Berhasil', 'Fasilitas diperbarui')
+      setEditFacilityItem(null)
+      setFacilityName('')
       loadFacilities()
-    } catch (e) {
-      toast.error('Gagal', 'Gagal memperbarui fasilitas')
+    } catch (e: any) {
+      console.error('[Dashboard] Error updating facility:', e)
+      toast.error('Gagal', e.message || 'Gagal memperbarui fasilitas')
+    } finally {
+      setSavingFacility(false)
     }
   }
-  const deleteFacility = async (id: string) => {
+
+  const deleteFacility = async () => {
+    if (!deleteFacilityId) return
+
+    setSavingFacility(true)
     try {
-      await KosApi.deleteFacility(Number(id))
+      const token = getToken()
+      
+      if (!token) {
+        toast.error('Error', 'Token tidak ditemukan. Silakan login kembali.')
+        return
+      }
+
+      console.log('[Dashboard] Deleting facility:', deleteFacilityId)
+      const response = await fetch(`${API_BASE}/kos-facility/${deleteFacilityId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+
+      if (response.status === 401) {
+        toast.error('Unauthorized', 'Token expired. Silakan login kembali.')
+        return
+      }
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}))
+        throw new Error(result.message || 'Gagal menghapus fasilitas')
+      }
+
       toast.success('Berhasil', 'Fasilitas dihapus')
+      setDeleteFacilityId(null)
       loadFacilities()
-    } catch (e) {
-      toast.error('Gagal', 'Gagal menghapus fasilitas')
+    } catch (e: any) {
+      console.error('[Dashboard] Error deleting facility:', e)
+      toast.error('Gagal', e.message || 'Gagal menghapus fasilitas')
+    } finally {
+      setSavingFacility(false)
     }
   }
 
@@ -182,12 +372,19 @@ export default function AdminDashboard() {
   const all = useMemo(() => (Array.isArray(listings) ? listings : []), [listings])
 
   return (
-    <motion.div initial="hidden" animate="show" variants={container} className="space-y-8 py-8">
-      <motion.div variants={item} className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl md:text-4xl font-bold">Dashboard Admin</h1>
-          <p className="text-muted-foreground mt-2">Kelola listing aktif & tidak aktif dan fasilitasnya</p>
-        </div>
+    <>
+      {/* Smooth Scroll Progress Bar */}
+      <motion.div
+        className="fixed top-0 left-0 right-0 h-1 bg-primary/50 origin-left z-50"
+        style={{ scaleX }}
+      />
+      
+      <motion.div initial="hidden" animate="show" variants={container} className="space-y-8 py-8">
+        <motion.div variants={item} className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl md:text-4xl font-bold">Dashboard Admin</h1>
+            <p className="text-muted-foreground mt-2">Kelola listing aktif & tidak aktif dan fasilitasnya</p>
+          </div>
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button className="gap-2"><Plus size={18}/> Tambah Kos</Button>
@@ -281,65 +478,188 @@ export default function AdminDashboard() {
       {/* Facilities Management for selected listing */}
       <motion.div variants={item}>
         <Card className="border-border/50">
-          <CardHeader className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Settings2 className="text-primary" />
-              <div>
-                <CardTitle>Manajemen Fasilitas</CardTitle>
-                <CardDescription>Kelola fasilitas untuk listing terpilih</CardDescription>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Settings2 className="text-primary" />
+                <div>
+                  <CardTitle>Manajemen Fasilitas</CardTitle>
+                  <CardDescription>Kelola fasilitas untuk listing terpilih</CardDescription>
+                </div>
               </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <select value={selected ?? ''} onChange={(e) => setSelected(Number(e.target.value))} className="h-9 rounded-md border bg-transparent px-3 text-sm">
-                {(Array.isArray(listings) ? listings : []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-              <Button variant="outline" className="bg-transparent" onClick={loadFacilities}>Muat Ulang</Button>
+              <div className="flex items-center gap-2">
+                <select 
+                  value={selected ?? ''} 
+                  onChange={(e) => setSelected(Number(e.target.value))} 
+                  className="h-9 rounded-md border bg-transparent px-3 text-sm"
+                >
+                  {(Array.isArray(listings) ? listings : []).map(l => (
+                    <option key={l.id} value={l.id}>{l.name}</option>
+                  ))}
+                </select>
+                <Dialog open={addFacilityOpen} onOpenChange={setAddFacilityOpen}>
+                  <DialogTrigger asChild>
+                    <Button 
+                      variant="default" 
+                      size="sm" 
+                      disabled={!selected}
+                      onClick={() => setFacilityName('')}
+                    >
+                      <Plus size={16} className="mr-1" />
+                      Tambah
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Tambah Fasilitas</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4 py-4">
+                      <div className="space-y-2">
+                        <label htmlFor="facility-name" className="text-sm font-medium">
+                          Nama Fasilitas
+                        </label>
+                        <Input
+                          id="facility-name"
+                          placeholder="Contoh: WiFi, AC, TV, dll"
+                          value={facilityName}
+                          onChange={(e) => setFacilityName(e.target.value)}
+                          disabled={savingFacility}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex gap-2 justify-end">
+                      <Button 
+                        variant="outline" 
+                        onClick={() => setAddFacilityOpen(false)}
+                        disabled={savingFacility}
+                      >
+                        Batal
+                      </Button>
+                      <Button 
+                        onClick={createFacility}
+                        disabled={savingFacility}
+                      >
+                        {savingFacility ? 'Menyimpan...' : 'Simpan'}
+                      </Button>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              </div>
             </div>
           </CardHeader>
           <CardContent>
-            <form id="facility-form" action={createFacility} className="grid md:grid-cols-3 gap-3 mb-4">
-              <Input name="facility" placeholder="Nama fasilitas (WiFi)" required />
-              <div />
-              <Button type="submit">Tambah</Button>
-            </form>
-            {loadingFacilities && <div className="text-sm text-muted-foreground">Memuat fasilitas...</div>}
-            {!loadingFacilities && facilities.length === 0 && <div className="text-sm text-muted-foreground">Belum ada fasilitas.</div>}
+            {loadingFacilities && (
+              <div className="text-sm text-muted-foreground">Memuat fasilitas...</div>
+            )}
+            {!loadingFacilities && facilities.length === 0 && (
+              <div className="text-sm text-muted-foreground">
+                Belum ada fasilitas. Klik tombol "Tambah" untuk menambahkan.
+                <div className="text-xs mt-2 opacity-50">
+                  Debug: selected={selected}, facilities.length={facilities.length}
+                </div>
+              </div>
+            )}
             <div className="space-y-3">
               {facilities.map(f => (
-                <div key={f.id} className="p-3 border border-border rounded-xl flex items-center justify-between hover:bg-muted/40 transition">
+                <motion.div 
+                  key={f.id} 
+                  className="p-3 border border-border rounded-xl flex items-center justify-between hover:bg-muted/40 transition"
+                  whileHover={{ scale: 1.01 }}
+                  transition={{ type: "spring", stiffness: 300 }}
+                >
                   <div>
-                    <p className="font-medium">{f.facility}</p>
+                    <p className="font-medium">{(f as any).name || f.facility || 'N/A'}</p>
+                    <p className="text-xs text-muted-foreground">ID: {f.id}</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Dialog>
+                    <Dialog 
+                      open={editFacilityItem?.id === f.id} 
+                      onOpenChange={(open) => {
+                        if (open) {
+                          setEditFacilityItem(f)
+                          setFacilityName((f as any).name || f.facility || '')
+                        } else {
+                          setEditFacilityItem(null)
+                          setFacilityName('')
+                        }
+                      }}
+                    >
                       <DialogTrigger asChild>
-                        <Button variant="outline" size="sm">Edit</Button>
+                        <Button variant="outline" size="sm">
+                          <Edit size={14} className="mr-1" />
+                          Edit
+                        </Button>
                       </DialogTrigger>
-                      <DialogContent className="rounded-2xl">
-                        <DialogHeader><DialogTitle>Edit Fasilitas</DialogTitle></DialogHeader>
-                        <form action={(fd) => updateFacility(f, fd)} className="space-y-3">
-                          <Input name="facility" defaultValue={f.facility} />
-                          <Button type="submit" className="w-full">Simpan</Button>
-                        </form>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Edit Fasilitas</DialogTitle>
+                        </DialogHeader>
+                        <div className="space-y-4 py-4">
+                          <div className="space-y-2">
+                            <label htmlFor="edit-facility-name" className="text-sm font-medium">
+                              Nama Fasilitas
+                            </label>
+                            <Input
+                              id="edit-facility-name"
+                              value={facilityName}
+                              onChange={(e) => setFacilityName(e.target.value)}
+                              disabled={savingFacility}
+                            />
+                          </div>
+                        </div>
+                        <div className="flex gap-2 justify-end">
+                          <Button 
+                            variant="outline" 
+                            onClick={() => {
+                              setEditFacilityItem(null)
+                              setFacilityName('')
+                            }}
+                            disabled={savingFacility}
+                          >
+                            Batal
+                          </Button>
+                          <Button 
+                            onClick={updateFacility}
+                            disabled={savingFacility}
+                          >
+                            {savingFacility ? 'Menyimpan...' : 'Update'}
+                          </Button>
+                        </div>
                       </DialogContent>
                     </Dialog>
-                    <AlertDialog>
+                    
+                    <AlertDialog 
+                      open={deleteFacilityId === f.id} 
+                      onOpenChange={(open) => setDeleteFacilityId(open ? f.id : null)}
+                    >
                       <AlertDialogTrigger asChild>
-                        <Button variant="destructive" size="sm">Hapus</Button>
+                        <Button variant="destructive" size="sm">
+                          <Trash2 size={14} className="mr-1" />
+                          Hapus
+                        </Button>
                       </AlertDialogTrigger>
-                      <AlertDialogContent className="rounded-2xl">
+                      <AlertDialogContent>
                         <AlertDialogHeader>
                           <AlertDialogTitle>Hapus Fasilitas?</AlertDialogTitle>
-                          <AlertDialogDescription>Tindakan ini tidak dapat dibatalkan.</AlertDialogDescription>
+                          <AlertDialogDescription>
+                            Apakah Anda yakin ingin menghapus fasilitas <strong>{(f as any).name || f.facility}</strong>?
+                            Tindakan ini tidak dapat dibatalkan.
+                          </AlertDialogDescription>
                         </AlertDialogHeader>
                         <div className="flex gap-2 justify-end">
-                          <AlertDialogCancel>Batal</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => deleteFacility(String(f.id))}>Hapus</AlertDialogAction>
+                          <AlertDialogCancel disabled={savingFacility}>Batal</AlertDialogCancel>
+                          <AlertDialogAction 
+                            onClick={deleteFacility}
+                            disabled={savingFacility}
+                            className="bg-destructive hover:bg-destructive/90"
+                          >
+                            {savingFacility ? 'Menghapus...' : 'Hapus'}
+                          </AlertDialogAction>
                         </div>
                       </AlertDialogContent>
                     </AlertDialog>
                   </div>
-                </div>
+                </motion.div>
               ))}
             </div>
           </CardContent>
@@ -375,13 +695,14 @@ export default function AdminDashboard() {
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
               {images.map(img => (
                 <div key={img.id} className="relative rounded-md overflow-hidden border">
-                  <img src={img.file || '/placeholder.svg'} alt={`img-${img.id}`} className="w-full h-24 object-cover" />
+                  <img src={(img as any).url || img.file || '/images/no-image.png'} alt={`img-${img.id}`} className="w-full h-24 object-cover" />
                 </div>
               ))}
             </div>
           </CardContent>
         </Card>
       </motion.div>
-    </motion.div>
+      </motion.div>
+    </>
   )
 }
